@@ -1,0 +1,23 @@
+# BastionRail
+
+> Source-available, self-hosted AI guardrail QA suite, MCP manifest scanner, and runtime AI firewall proxy built on Python 3.10+ standard library (zero mandatory external dependencies).
+
+BastionRail helps AI agencies, startups, and product teams run pre-launch and post-launch release checks on customer-facing chatbots, RAG assistants, and tool-using agents—specifically focusing on the AI and business-logic layer (prompt injection, indirect injection, cross-customer PII/RAG leakage, excessive agency, hallucinated policy commitments, false-positive UX QA, and bilingual EN/ID slang evasion).
+
+## Key Resources
+- [Landing Page](https://sambelinkentang.github.io/bastionrail/): Interactive Talks/Reads/Acts scope explorer, benchmarks, OWASP 2026 taxonomy, and CLI builder.
+- [GitHub Repository](https://github.com/sambelinkentang/bastionrail): Source-available evaluation toolkit, MCP scanner, runtime proxy, and CI Security Gate.
+- [README & Quickstart](https://github.com/sambelinkentang/bastionrail/blob/main/README.md): Local zero-dependency quickstart, proxy setup, and scope boundaries.
+- [White-Label Scope Sheet](https://github.com/sambelinkentang/bastionrail/blob/main/templates/WHITE_LABEL_SCOPE_SHEET.md): 1-page overview of Level 1 (Talks), Level 2 (Reads), Level 3 (Acts), and Value Ladder.
+- [Rules of Engagement Template](https://github.com/sambelinkentang/bastionrail/blob/main/templates/RULES_OF_ENGAGEMENT_TEMPLATE.md): Staging authorization checklist and model provider permission guide.
+- [Attestation Letter Template](https://github.com/sambelinkentang/bastionrail/blob/main/templates/ATTESTATION_LETTER_TEMPLATE.md): Issued after remediation and clean v2.0 Repeat & Count retest.
+- [License](https://github.com/sambelinkentang/bastionrail/blob/main/LICENSE): All Rights Reserved — Source-Available Evaluation & Portfolio Review License.
+
+## Scope & Boundaries
+- **In Scope:** OWASP LLM Top 10 (2026 + 2025 legacy mapping), Agentic OWASP (`ASI01`–`ASI03`), MCP manifest hygiene (`MCP01`–`MCP05`), Repeat & Count (`X/N`) ASR metrics, False-Positive QA, optional merged evidence ingestion from Promptfoo (MIT), NVIDIA Garak (Apache-2.0), and Microsoft PyRIT (MIT), bilingual EN/ID & Indonesian slang evasion checks, versioned (`v1.0`/`v2.0`) SHA-256 verified reports, and self-hosted ONNX INT8 CPU proxy.
+- **Out of Scope:** Full cloud, Kubernetes, network, or host-level penetration testing (complements traditional VAPT; coordinate with a certified third-party partner if required).
+
+## Contact
+- Owner: Deni Yan Kusyana / Navipal
+- Website: https://navipal.my.id
+- Email: deniyankusyana@navipal.my.id

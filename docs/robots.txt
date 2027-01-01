@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://sambelinkentang.github.io/bastionrail/sitemap.xml
