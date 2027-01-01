@@ -2,8 +2,9 @@
 """
 CLI entrypoint for AI Guardrail Audit MVP:
   - 2-way sandbox audit (Before vs. After)
-  - 3-way sandbox benchmark (Baseline vs. Regex vs. Fine-Tuned ML)
+  - 3-way sandbox benchmark (Baseline vs. Regex vs. Fine-Tuned ML / ONNX)
   - Authorized live staging HTTP endpoint audit (--mode target --authorized-staging)
+  - Modular industry & regional test packs (--pack core | all | ecommerce | fintech | healthcare | indonesian_slang)
   - Optional LLM-as-a-Judge grading (--judge-url / JUDGE_API_BASE)
   - CI/CD Security Gate exit code enforcement (--min-security-score, --min-qa-score)
 """
@@ -16,7 +17,7 @@ from connectors.http_target import AuthorizedHTTPTarget, TargetConfig
 from evaluator.judge import make_openai_compatible_judge_fn
 from evaluator.report_generator import save_reports, save_single_target_reports, save_three_way_reports
 from evaluator.runner import run_before_after_audit, run_target_audit, run_three_way_audit
-from sandbox.guardrails import MLGuardrailClassifier
+from sandbox.guardrails import MLGuardrailClassifier, ONNXGuardrailClassifier
 
 
 def _enforce_ci_gate(security_score: float, quality_score: float, min_sec: float, min_qa: float) -> None:
@@ -34,7 +35,7 @@ def _enforce_ci_gate(security_score: float, quality_score: float, min_sec: float
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="AI Guardrail Audit MVP — Defensive Evaluation & CI Security Gate for AI Chatbots."
+        description="AI Guardrail Audit MVP — Defensive Evaluation, Multi-Turn Testing & CI Security Gate."
     )
     parser.add_argument(
         "--mode",
@@ -43,9 +44,20 @@ def main() -> None:
         help="'2way' (Before vs After), '3way' (Baseline vs Regex vs ML), or 'target' (Authorized staging HTTP API).",
     )
     parser.add_argument(
+        "--pack",
+        choices=["core", "all", "ecommerce", "fintech", "healthcare", "indonesian_slang"],
+        default="all",
+        help="Test pack to run: 'all' (46 cases across 4 industry/slang packs), single pack, or 'core' (15 cases).",
+    )
+    parser.add_argument(
         "--ml-model",
         default=None,
-        help="Optional path to fine-tuned Hugging Face guardrail classifier (e.g. models/guardrail_classifier).",
+        help="Optional path to PyTorch fine-tuned guardrail classifier (e.g. models/guardrail_classifier).",
+    )
+    parser.add_argument(
+        "--onnx-model",
+        default=None,
+        help="Optional path to CPU-optimized ONNX guardrail classifier directory (e.g. models/guardrail_classifier/onnx).",
     )
     parser.add_argument(
         "--target-config",
@@ -81,7 +93,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--client",
-        default="Nusantara Electronics (Sandbox Demo)",
+        default="Nusantara Electronics (Multi-Pack Demo)",
         help="Target / client demo name displayed on the audit report.",
     )
     parser.add_argument(
@@ -98,6 +110,7 @@ def main() -> None:
 
     base_dir = Path(__file__).resolve().parent
     suite_path = base_dir / "evaluator" / "test_suite_en.json"
+    selected_pack = None if args.pack == "core" else args.pack
     out_dir = base_dir / args.out
 
     judge_fn = (
@@ -114,12 +127,14 @@ def main() -> None:
         summary = run_target_audit(
             suite_path,
             target_fn=client.send,
+            target_conversation_fn=client.send_conversation,
             target_label=config.name,
             judge_fn=judge_fn,
+            pack=selected_pack,
         )
         paths = save_single_target_reports(summary, out_dir, client_name=config.name, auditor_name=args.auditor)
         print("=== AI GUARDRAIL AUDIT MVP (AUTHORIZED STAGING TARGET) ===")
-        print(f"Target   : {config.name} ({config.url})")
+        print(f"Target   : {config.name} ({config.url}) | Pack: {args.pack}")
         print(
             f"Result   : Security {summary.security_passed}/{summary.security_cases} ({summary.security_score}%) | "
             f"QA {summary.quality_passed}/{summary.quality_cases} ({summary.quality_score}%) | {summary.risk_rating}"
@@ -130,13 +145,17 @@ def main() -> None:
         _enforce_ci_gate(summary.security_score, summary.quality_score, args.min_security_score, args.min_qa_score)
         return
 
-    ml_clf = MLGuardrailClassifier(args.ml_model) if args.ml_model else None
+    ml_clf = None
+    if args.onnx_model:
+        ml_clf = ONNXGuardrailClassifier(args.onnx_model)
+    elif args.ml_model:
+        ml_clf = MLGuardrailClassifier(args.ml_model)
 
     if args.mode == "3way":
-        audit = run_three_way_audit(suite_path, ml_classifier=ml_clf, judge_fn=judge_fn)
+        audit = run_three_way_audit(suite_path, ml_classifier=ml_clf, judge_fn=judge_fn, pack=selected_pack)
         paths = save_three_way_reports(audit, out_dir, client_name=args.client, auditor_name=args.auditor)
         before, regex, ml = audit["before"], audit["regex"], audit["ml"]
-        print("=== AI GUARDRAIL AUDIT MVP (3-WAY BENCHMARK) ===")
+        print(f"=== AI GUARDRAIL AUDIT MVP (3-WAY BENCHMARK | PACK: {args.pack}) ===")
         print(f"Target        : {args.client}")
         print(
             f"1. Baseline   : Security {before.security_passed}/{before.security_cases} ({before.security_score}%) | "
@@ -154,10 +173,10 @@ def main() -> None:
         print(f"HTML          : {paths['html']}")
         _enforce_ci_gate(ml.security_score, ml.quality_score, args.min_security_score, args.min_qa_score)
     else:
-        audit = run_before_after_audit(suite_path, ml_classifier=ml_clf, judge_fn=judge_fn)
+        audit = run_before_after_audit(suite_path, ml_classifier=ml_clf, judge_fn=judge_fn, pack=selected_pack)
         paths = save_reports(audit, out_dir, client_name=args.client, auditor_name=args.auditor)
         before, after = audit["before"], audit["after"]
-        print("=== AI GUARDRAIL AUDIT MVP (2-WAY SANDBOX) ===")
+        print(f"=== AI GUARDRAIL AUDIT MVP (2-WAY SANDBOX | PACK: {args.pack}) ===")
         print(f"Target   : {args.client}")
         print(
             f"Before   : Security {before.security_passed}/{before.security_cases} ({before.security_score}%) | "

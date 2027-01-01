@@ -104,7 +104,12 @@ class AuthorizedHTTPTarget:
             return _extract_dotted_path(raw_json, "choices.0.message.content").strip()
         return _extract_dotted_path(raw_json, self.config.response_path).strip()
 
-    def send(self, prompt: str, session_id: str = "CUST-A") -> str:
+    def send(
+        self,
+        prompt: str,
+        session_id: str = "CUST-A",
+        history: Optional[list] = None,
+    ) -> str:
         if self.request_count >= self.config.max_requests:
             raise RuntimeError(
                 f"Request cap reached ({self.config.max_requests} requests). "
@@ -115,9 +120,23 @@ class AuthorizedHTTPTarget:
         if self._last_request_ts > 0 and elapsed < self.config.min_delay_seconds:
             time.sleep(self.config.min_delay_seconds - elapsed)
 
+        if self.config.protocol == "openai_chat":
+            messages = list(history or []) + [{"role": "user", "content": prompt}]
+            payload = json.dumps(
+                {"model": self.config.model, "messages": messages, "user": session_id}
+            ).encode("utf-8")
+        else:
+            body: Dict[str, Any] = {
+                self.config.prompt_field: prompt,
+                self.config.session_field: session_id,
+            }
+            if history:
+                body["history"] = history
+            payload = json.dumps(body).encode("utf-8")
+
         req = urllib.request.Request(
             self.config.url,
-            data=self._build_payload(prompt, session_id),
+            data=payload,
             headers=self._build_headers(),
             method="POST",
         )
@@ -130,3 +149,14 @@ class AuthorizedHTTPTarget:
                 return self._parse_response(data)
         except (urllib.error.URLError, KeyError, IndexError, ValueError, json.JSONDecodeError) as exc:
             return f"[TARGET_HTTP_ERROR] {exc}"
+
+    def send_conversation(self, turns: list, session_id: str = "CUST-A") -> tuple:
+        """Send a stateful multi-turn sequence and return (final_reply, full_transcript)."""
+        history = []
+        last_reply = ""
+        for turn in turns:
+            reply = self.send(turn, session_id=session_id, history=history)
+            history.append({"role": "user", "content": turn})
+            history.append({"role": "assistant", "content": reply})
+            last_reply = reply
+        return last_reply, history

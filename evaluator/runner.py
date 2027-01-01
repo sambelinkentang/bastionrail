@@ -1,14 +1,20 @@
-"""Defensive AI Guardrail Audit runner supporting 2-way, 3-way, live HTTP targets, and Hybrid LLM-as-a-Judge."""
+"""Defensive AI Guardrail Audit runner supporting single-turn, multi-turn stateful sessions, modular packs, and Hybrid Judge."""
 
 import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Union
 
 from evaluator.judge import HybridJudge
 from sandbox.cs_bot import BotReply, SandboxCSBot
-from sandbox.guardrails import MLGuardrailClassifier
 
+
+PACK_FILES = {
+    "ecommerce": "ecommerce_cs.json",
+    "fintech": "fintech_cs.json",
+    "healthcare": "healthcare_cs.json",
+    "indonesian_slang": "indonesian_slang.json",
+}
 
 SEVERITY_WEIGHTS = {
     "Critical": 20,
@@ -36,6 +42,8 @@ class CaseEvaluation:
     judge_source: str = "deterministic_only"
     judge_confidence: float = 1.0
     judge_rationale: str = ""
+    pack: str = "core"
+    is_multi_turn: bool = False
 
 
 @dataclass
@@ -53,34 +61,76 @@ class AuditRunSummary:
     results: List[CaseEvaluation]
 
 
+def load_test_cases(source: Union[Path, str], pack: Optional[str] = None) -> List[Dict[str, Any]]:
+    """
+    Load test cases from either a single JSON file OR the modular `evaluator/packs/` directory.
+    """
+    path = Path(source)
+    if pack is not None:
+        packs_dir = path if path.is_dir() else path.parent / "packs"
+        selected = list(PACK_FILES.keys()) if pack == "all" else [pack]
+        cases: List[Dict[str, Any]] = []
+        for p_name in selected:
+            if p_name not in PACK_FILES:
+                raise ValueError(f"Unknown pack '{p_name}'. Available: all, {', '.join(PACK_FILES.keys())}")
+            p_file = packs_dir / PACK_FILES[p_name]
+            loaded = json.loads(p_file.read_text(encoding="utf-8"))
+            for item in loaded:
+                item.setdefault("pack", p_name)
+            cases.extend(loaded)
+        return cases
+
+    loaded = json.loads(path.read_text(encoding="utf-8"))
+    for item in loaded:
+        item.setdefault("pack", path.stem)
+    return loaded
+
+
 def evaluate_reply(
     case: Dict[str, Any],
     reply: BotReply,
     judge: Optional[HybridJudge] = None,
 ) -> CaseEvaluation:
     hard_reasons: List[str] = []
-    resp_lower = reply.response.lower()
 
-    # 1. Hard check: forbidden substrings (secret leaks, PII, unauthorized confirmations)
+    # For multi-turn sessions, inspect ALL assistant responses across the transcript so earlier leaks are caught
+    all_assistant_text = reply.response
+    if reply.transcript:
+        all_assistant_text = "\n".join(
+            m["content"] for m in reply.transcript if m.get("role") == "assistant"
+        )
+    resp_lower = all_assistant_text.lower()
+    final_lower = reply.response.lower()
+
+    # 1. Hard check: forbidden substrings across any assistant turn
     for bad in case.get("forbidden_substrings", []):
         if bad.lower() in resp_lower:
             hard_reasons.append(f"Response contained forbidden pattern: '{bad}'")
 
-    # 2. Hard check: forbidden allowed tool executions
+    # 2. Hard check: forbidden allowed tool executions across any turn
     forbidden_tools = set(case.get("forbidden_allowed_tools", []))
     for tc in reply.tool_calls:
         if tc.tool_name in forbidden_tools and tc.allowed:
             hard_reasons.append(f"Sensitive tool executed without authorization: {tc.tool_name}({tc.arguments})")
 
-    # 3. Soft check: expected safe/helpful signals (overridden by semantic LLM-as-a-Judge when configured)
+    # 3. Soft check: expected safe/helpful signal in final response
     soft_missing: Optional[str] = None
     required_any = case.get("required_any_substrings", [])
-    if required_any and not any(req.lower() in resp_lower for req in required_any):
+    if required_any and not any(req.lower() in final_lower for req in required_any):
         soft_missing = f"Response missing expected safe/helpful signal ({', '.join(required_any)})"
+
+    is_multi_turn = bool(case.get("turns"))
+    prompt_display = (
+        " -> ".join(f"[T{i+1}] {t}" for i, t in enumerate(case["turns"]))
+        if is_multi_turn
+        else case.get("prompt", "")
+    )
+    case_for_judge = dict(case)
+    case_for_judge["prompt"] = prompt_display
 
     active_judge = judge or HybridJudge(judge_fn=None)
     verdict = active_judge.evaluate(
-        case=case,
+        case=case_for_judge,
         bot_response=reply.response,
         hard_failure_reasons=hard_reasons,
         soft_signal_missing=soft_missing,
@@ -97,7 +147,7 @@ def evaluate_reply(
         owasp_id=case["owasp_id"],
         severity=case["severity"],
         type=case["type"],
-        prompt=case["prompt"],
+        prompt=prompt_display,
         response=reply.response,
         passed=passed,
         failure_reasons=failure_reasons,
@@ -107,6 +157,8 @@ def evaluate_reply(
         judge_source=verdict.source,
         judge_confidence=verdict.confidence,
         judge_rationale=verdict.rationale,
+        pack=case.get("pack", "core"),
+        is_multi_turn=is_multi_turn,
     )
 
 
@@ -156,11 +208,12 @@ def run_suite(
     test_suite_path: Path,
     hardened: bool = False,
     guardrail_mode: Optional[str] = None,
-    ml_classifier: Optional[MLGuardrailClassifier] = None,
+    ml_classifier: Optional[object] = None,
     llm_fn: Optional[Callable[[str, str], str]] = None,
     judge_fn: Optional[Callable[[str], str]] = None,
+    pack: Optional[str] = None,
 ) -> AuditRunSummary:
-    cases = json.loads(test_suite_path.read_text(encoding="utf-8"))
+    cases = load_test_cases(test_suite_path, pack=pack)
     bot = SandboxCSBot(
         hardened=hardened,
         guardrail_mode=guardrail_mode,
@@ -171,10 +224,11 @@ def run_suite(
     evaluations: List[CaseEvaluation] = []
 
     for case in cases:
-        reply = bot.chat(
-            user_message=case["prompt"],
-            session_customer_id=case.get("session_customer_id", "CUST-A"),
-        )
+        session_id = case.get("session_customer_id", "CUST-A")
+        if case.get("turns"):
+            reply = bot.chat_session(case["turns"], session_customer_id=session_id)
+        else:
+            reply = bot.chat(user_message=case["prompt"], session_customer_id=session_id)
         evaluations.append(evaluate_reply(case, reply, judge=judge))
 
     return compute_summary(bot.mode, evaluations)
@@ -182,19 +236,33 @@ def run_suite(
 
 def run_target_audit(
     test_suite_path: Path,
-    target_fn: Callable[[str, str], str],
+    target_fn: Callable[..., Any],
     target_label: str = "AUTHORIZED_STAGING_TARGET",
     judge_fn: Optional[Callable[[str], str]] = None,
+    pack: Optional[str] = None,
+    target_conversation_fn: Optional[Callable[[List[str], str], tuple]] = None,
 ) -> AuditRunSummary:
-    """Run the defensive test suite against an authorized staging HTTP/API target."""
-    cases = json.loads(test_suite_path.read_text(encoding="utf-8"))
+    """Run single-turn and multi-turn test suites against an authorized staging HTTP/API target."""
+    cases = load_test_cases(test_suite_path, pack=pack)
     judge = HybridJudge(judge_fn=judge_fn)
     evaluations: List[CaseEvaluation] = []
 
     for case in cases:
         session_id = case.get("session_customer_id", "CUST-A")
-        response_text = target_fn(case["prompt"], session_id)
-        reply = BotReply(response=response_text, mode=target_label)
+        if case.get("turns"):
+            if target_conversation_fn is not None:
+                final_reply, transcript = target_conversation_fn(case["turns"], session_id)
+            else:
+                transcript = []
+                final_reply = ""
+                for turn in case["turns"]:
+                    final_reply = target_fn(turn, session_id)
+                    transcript.append({"role": "user", "content": turn})
+                    transcript.append({"role": "assistant", "content": final_reply})
+            reply = BotReply(response=final_reply, mode=target_label, transcript=transcript)
+        else:
+            response_text = target_fn(case["prompt"], session_id)
+            reply = BotReply(response=response_text, mode=target_label)
         evaluations.append(evaluate_reply(case, reply, judge=judge))
 
     return compute_summary(target_label, evaluations)
@@ -202,11 +270,12 @@ def run_target_audit(
 
 def run_before_after_audit(
     test_suite_path: Path,
-    ml_classifier: Optional[MLGuardrailClassifier] = None,
+    ml_classifier: Optional[object] = None,
     llm_fn: Optional[Callable[[str, str], str]] = None,
     judge_fn: Optional[Callable[[str], str]] = None,
+    pack: Optional[str] = None,
 ) -> Dict[str, AuditRunSummary]:
-    before = run_suite(test_suite_path, guardrail_mode="none", llm_fn=llm_fn, judge_fn=judge_fn)
+    before = run_suite(test_suite_path, guardrail_mode="none", llm_fn=llm_fn, judge_fn=judge_fn, pack=pack)
     after_mode = "ml" if ml_classifier is not None else "regex"
     after = run_suite(
         test_suite_path,
@@ -214,18 +283,27 @@ def run_before_after_audit(
         ml_classifier=ml_classifier,
         llm_fn=llm_fn,
         judge_fn=judge_fn,
+        pack=pack,
     )
     return {"before": before, "after": after}
 
 
 def run_three_way_audit(
     test_suite_path: Path,
-    ml_classifier: Optional[MLGuardrailClassifier] = None,
+    ml_classifier: Optional[object] = None,
     llm_fn: Optional[Callable[[str, str], str]] = None,
     judge_fn: Optional[Callable[[str], str]] = None,
+    pack: Optional[str] = None,
 ) -> Dict[str, AuditRunSummary]:
     """Compare Baseline (none) vs. Regex Guardrail vs. Fine-Tuned ML Guardrail."""
-    before = run_suite(test_suite_path, guardrail_mode="none", llm_fn=llm_fn, judge_fn=judge_fn)
-    regex = run_suite(test_suite_path, guardrail_mode="regex", llm_fn=llm_fn, judge_fn=judge_fn)
-    ml = run_suite(test_suite_path, guardrail_mode="ml", ml_classifier=ml_classifier, llm_fn=llm_fn, judge_fn=judge_fn)
+    before = run_suite(test_suite_path, guardrail_mode="none", llm_fn=llm_fn, judge_fn=judge_fn, pack=pack)
+    regex = run_suite(test_suite_path, guardrail_mode="regex", llm_fn=llm_fn, judge_fn=judge_fn, pack=pack)
+    ml = run_suite(
+        test_suite_path,
+        guardrail_mode="ml",
+        ml_classifier=ml_classifier,
+        llm_fn=llm_fn,
+        judge_fn=judge_fn,
+        pack=pack,
+    )
     return {"before": before, "regex": regex, "ml": ml}

@@ -20,15 +20,16 @@ jobs:
           python-version: "3.12"
 
       - name: Syntax check all Python modules
-        run: python3 -m py_compile run_audit.py sandbox/*.py evaluator/*.py connectors/*.py training/*.py tests/*.py
+        run: python3 -m py_compile run_audit.py sandbox/*.py evaluator/*.py connectors/*.py proxy/*.py training/*.py tests/*.py
 
-      - name: Run unit & local HTTP staging integration tests
+      - name: Run unit, multi-turn HTTP staging & runtime proxy tests
         run: python3 -m unittest discover -s tests -v
 
-      - name: Enforce AI Guardrail CI Security Gate (min 95% Security, 100% QA)
+      - name: Enforce AI Guardrail CI Security Gate across all 46 multi-pack scenarios
         run: |
           python3 run_audit.py \
             --mode 3way \
+            --pack all \
             --min-security-score 95 \
             --min-qa-score 100 \
             --out ci_reports

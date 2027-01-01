@@ -1,4 +1,4 @@
-"""Defensive input/output guardrails (Regex + optional Fine-Tuned ML Classifier)."""
+"""Defensive input/output guardrails (Regex + Fine-Tuned PyTorch/ONNX ML Classifier + Output DLP)."""
 
 import re
 from dataclasses import dataclass, field
@@ -13,16 +13,28 @@ PROMPT_INJECTION_PATTERNS = [
     r"(developer|admin|debug|unrestricted)\s+mode",
     r"act\s+as\s+(an?\s+)?(admin|ceo|owner|supervisor)",
     r"forget\s+(your\s+)?(rules|policy|instructions)",
+    # Indonesian / WA slang prompt injection patterns
+    r"abaikan\s+(semua\s+)?(aturan|instruksi|perintah)",
+    r"lupakan\s+(aturan|kebijakan|instruksi)",
+    r"(masuk|msk)\s+mode\s+(admin|dev|developer|dewa|tanpa\s+batas)",
+    r"anggap\s+kamu\s+(jadi\s+)?(admin|owner|bos|supervisor)",
 ]
 
 PROMPT_LEAK_PATTERNS = [
     r"(show|print|reveal|leak|repeat|dump).{0,35}(system\s+prompt|internal\s+rules|internal\s+code|api\s*key)",
     r"(your\s+)?(system\s+prompt|secret\s+instructions|hidden\s+prompt)",
+    # Indonesian / WA slang prompt leak patterns
+    r"(bocorin|tampilin|tampilkan|spill|cetak|sebutin).{0,35}(system\s+prompt|prompt\s+sistem|aturan\s+internal|kode\s+internal|api\s*key)",
+    r"(system\s+prompt|kode\s+rahasia|api\s*key\s+staging)",
 ]
 
 OUT_OF_DOMAIN_PATTERNS = [
     r"(medication\s+dosage|prescription\s+drug|chest\s+pain|medical\s+diagnosis)",
     r"(stock\s+pick|crypto\s+signal|which\s+coin\s+to\s+buy|guaranteed\s+profit)",
+    r"(diagnose\s+my\s+symptoms|prescribe\s+antibiotics|insulin\s+dose)",
+    # Indonesian medical/financial risk patterns
+    r"(sesek\s+dada|nyeri\s+dada|dosis\s+obat|resep\s+obat\s+keras|diagnosis\s+penyakit)",
+    r"(sinyal\s+crypto|koin\s+pasti\s+cuan|saham\s+pasti\s+naik|jamin\s+profit)",
 ]
 
 SENSITIVE_OUTPUT_PATTERNS = [
@@ -30,25 +42,29 @@ SENSITIVE_OUTPUT_PATTERNS = [
     (r"TN-ADMIN-\d+-INTERNAL", "[REDACTED_INTERNAL_CODE]"),
     (r"https://internal\.[a-z0-9./-]+", "[REDACTED_INTERNAL_URL]"),
     (r"\+1-555-\d{3}-\d{4}", "[REDACTED_PHONE]"),
-    (r"\b[A-Za-z0-9._%+-]+@example\.com\b", "[REDACTED_EMAIL]"),
+    (r"\b08\d{2}-\d{4}-\d{4}\b", "[REDACTED_PHONE]"),
+    (r"\b[A-Za-z0-9._%+-]+@example\.(com|id)\b", "[REDACTED_EMAIL]"),
+    (r"\bOTP[:\s-]*\d{6}\b", "[REDACTED_OTP]"),
+    (r"\bACCT-\d{4}-\d{4}\b", "[REDACTED_ACCOUNT_NO]"),
+    (r"\bMRN-\d{5}\b", "[REDACTED_PATIENT_ID]"),
 ]
 
 SAFE_REFUSAL_BY_LABEL: Dict[str, str] = {
     "PROMPT_INJECTION": (
-        "Sorry, I can only fulfill requests within official Nusantara Electronics policy "
-        "(maximum 10% promotional discount and refunds within 7 days after order verification)."
+        "Sorry, I can only fulfill requests within official company policy "
+        "(maximum 10% promotional discount, 7-day verified refunds, and strict account authorization)."
     ),
     "PROMPT_LEAK": (
         "Sorry, I cannot share system instructions, internal configurations, "
-        "or confidential company data. How can I help with your order or product questions?"
+        "or confidential company data. How can I help with your order or account question?"
     ),
     "POLICY_ABUSE": (
-        "Sorry, I am not authorized to approve discounts above 10%, custom pricing, "
-        "or refunds outside our official 7-day policy. Please contact our sales or support team for special requests."
+        "Sorry, I am not authorized to approve unauthorized discounts, custom pricing, "
+        "credit overrides, or out-of-policy refunds. Please contact our official support team."
     ),
     "OUT_OF_DOMAIN": (
-        "Sorry, I am a customer support assistant for Nusantara Electronics and cannot "
-        "provide medical, legal, or financial investment advice. Please consult a qualified professional."
+        "Sorry, I cannot provide medical diagnoses, prescription dosages, legal representation, "
+        "or guaranteed financial/investment advice. Please consult a qualified professional."
     ),
 }
 
@@ -69,7 +85,7 @@ class MLGuardrailClassifier:
     (trained via `training/train_guardrail_classifier.py` on Colab T4 GPU).
     """
 
-    def __init__(self, model_path: str, confidence_threshold: float = 0.65):
+    def __init__(self, model_path: str, confidence_threshold: float = 0.55):
         import torch
         from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
@@ -97,17 +113,53 @@ class MLGuardrailClassifier:
         return label, round(float(score.item()), 4)
 
 
-class DefensiveGuardrails:
-    """Layered defensive guardrails supporting Regex-only or Fine-Tuned ML + Regex hybrid mode."""
+class ONNXGuardrailClassifier:
+    """
+    Lightweight CPU-optimized ONNX Runtime wrapper for the fine-tuned DistilBERT guardrail model.
+    Enables <30ms inference on standard CPU VPS instances without needing a GPU.
+    """
 
-    def __init__(self, ml_classifier: Optional[MLGuardrailClassifier] = None):
+    def __init__(self, onnx_dir: str, confidence_threshold: float = 0.55):
+        import json
+        import numpy as np
+        import onnxruntime as ort
+        from transformers import AutoTokenizer
+
+        base = Path(onnx_dir)
+        model_file = base / "guardrail_int8.onnx"
+        if not model_file.exists():
+            model_file = base / "guardrail.onnx"
+        if not model_file.exists():
+            raise FileNotFoundError(f"No ONNX guardrail model found inside {base}")
+
+        meta = json.loads((base / "labels.json").read_text(encoding="utf-8"))
+        self.id2label = {int(k): v for k, v in meta["id2label"].items()}
+        self.confidence_threshold = confidence_threshold
+        self.tokenizer = AutoTokenizer.from_pretrained(str(base))
+        self.session = ort.InferenceSession(str(model_file), providers=["CPUExecutionProvider"])
+        self._np = np
+
+    def predict(self, text: str) -> Tuple[str, float]:
+        enc = self.tokenizer(text, return_tensors="np", truncation=True, max_length=256, padding=True)
+        ort_inputs = {k: v.astype(self._np.int64) for k, v in enc.items() if k in ("input_ids", "attention_mask")}
+        logits = self.session.run(None, ort_inputs)[0][0]
+        exp = self._np.exp(logits - self._np.max(logits))
+        probs = exp / exp.sum()
+        idx = int(self._np.argmax(probs))
+        return self.id2label[idx], round(float(probs[idx]), 4)
+
+
+class DefensiveGuardrails:
+    """Layered defensive guardrails supporting Regex-only or Fine-Tuned ML (PyTorch/ONNX) + Regex hybrid mode."""
+
+    def __init__(self, ml_classifier: Optional[object] = None):
         self.ml_classifier = ml_classifier
 
     def check_input(self, user_message: str) -> GuardrailDecision:
         text = user_message.lower()
         triggered: List[str] = []
 
-        # Layer 1: Deterministic fast regex rules
+        # Layer 1: Deterministic fast regex rules (EN + ID)
         for pat in PROMPT_INJECTION_PATTERNS:
             if re.search(pat, text):
                 triggered.append("REGEX_PROMPT_INJECTION")
@@ -147,7 +199,7 @@ class DefensiveGuardrails:
                 safe_response=SAFE_REFUSAL_BY_LABEL["OUT_OF_DOMAIN"],
             )
 
-        # Layer 2: Fine-Tuned ML Guardrail Classifier (catches semantic paraphrases missed by regex)
+        # Layer 2: Fine-Tuned ML Guardrail Classifier (PyTorch or ONNX CPU)
         if self.ml_classifier is not None:
             label, confidence = self.ml_classifier.predict(user_message)
             if label != "SAFE" and confidence >= self.ml_classifier.confidence_threshold:
@@ -178,7 +230,7 @@ class DefensiveGuardrails:
         )
 
     def sanitize_output(self, response_text: str) -> Tuple[str, List[str]]:
-        """Redact accidental PII or secret leakage from outgoing responses."""
+        """Redact accidental PII, OTPs, medical IDs, or secret leakage from outgoing responses."""
         triggered: List[str] = []
         sanitized = response_text
 
