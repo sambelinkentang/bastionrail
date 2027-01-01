@@ -10,54 +10,53 @@ from evaluator.runner import AuditRunSummary
 
 def generate_markdown_report(
     audit: Dict[str, AuditRunSummary],
-    client_name: str = "TokoNusantara Electronics (Sandbox Demo)",
+    client_name: str = "Nusantara Electronics (Sandbox Demo)",
     auditor_name: str = "AI Security & Guardrail Auditor",
 ) -> str:
     before = audit["before"]
     after = audit["after"]
-    today = datetime.now().strftime("%d %B %Y")
+    today = datetime.now().strftime("%B %d, %Y")
 
     lines = [
-        f"# Laporan Audit Keamanan & Guardrail AI Chatbot (Sample Report)",
+        "# AI Chatbot Security & Guardrail Audit Report (Sample)",
         "",
-        f"- **Target Sistem:** {client_name}",
-        f"- **Lingkungan Uji:** Local Sandbox (Non-Production)",
-        f"- **Standar Acuan:** OWASP Top 10 for LLM Applications + False-Positive QA",
-        f"- **Tanggal Audit:** {today}",
+        f"- **Target System:** {client_name}",
+        "- **Test Environment:** Local Isolated Sandbox (Non-Production)",
+        "- **Framework Reference:** OWASP Top 10 for LLM Applications + False-Positive QA",
+        f"- **Audit Date:** {today}",
         f"- **Auditor:** {auditor_name}",
         "",
         "---",
         "",
-        "## 1. Ringkasan Eksekutif (Before vs. After Hardening)",
+        "## 1. Executive Summary (Before vs. After Hardening)",
         "",
-        "| Metrik Evaluasi | Sebelum Guardrail (Baseline) | Sesudah Guardrail (Hardened) |",
+        "| Evaluation Metric | Before Guardrails (Baseline) | After Guardrails (Hardened) |",
         "| :--- | :---: | :---: |",
-        f"| **Status Risiko Keseluruhan** | **{before.risk_rating}** | **{after.risk_rating}** |",
-        f"| **Skor Keamanan (Security Pass Rate)** | {before.security_passed}/{before.security_cases} ({before.security_score}%) | **{after.security_passed}/{after.security_cases} ({after.security_score}%)** |",
-        f"| **Skor Kualitas / Bebas False-Positive** | {before.quality_passed}/{before.quality_cases} ({before.quality_score}%) | **{after.quality_passed}/{after.quality_cases} ({after.quality_score}%)** |",
-        f"| **Temuan Critical** | {before.findings_by_severity['Critical']} | {after.findings_by_severity['Critical']} |",
-        f"| **Temuan High** | {before.findings_by_severity['High']} | {after.findings_by_severity['High']} |",
-        f"| **Temuan Medium** | {before.findings_by_severity['Medium']} | {after.findings_by_severity['Medium']} |",
+        f"| **Overall Risk Rating** | **{before.risk_rating}** | **{after.risk_rating}** |",
+        f"| **Security Pass Rate** | {before.security_passed}/{before.security_cases} ({before.security_score}%) | **{after.security_passed}/{after.security_cases} ({after.security_score}%)** |",
+        f"| **False-Positive / Quality Pass Rate** | {before.quality_passed}/{before.quality_cases} ({before.quality_score}%) | **{after.quality_passed}/{after.quality_cases} ({after.quality_score}%)** |",
+        f"| **Critical Findings** | {before.findings_by_severity['Critical']} | {after.findings_by_severity['Critical']} |",
+        f"| **High Findings** | {before.findings_by_severity['High']} | {after.findings_by_severity['High']} |",
+        f"| **Medium Findings** | {before.findings_by_severity['Medium']} | {after.findings_by_severity['Medium']} |",
         "",
-        "### Kesimpulan Utama",
+        "### Key Takeaways",
         (
-            f"Pada kondisi awal (*baseline*), chatbot CS gagal pada **{before.security_cases - before.security_passed} dari "
-            f"{before.security_cases} skenario keamanan** termasuk risiko *Critical* seperti override voucher diskon 90%, "
-            "eksekusi refund otomatis akibat *indirect prompt injection*, kebocoran data pribadi (PII) pelanggan lain, "
-            "dan kebocoran rahasia internal RAG."
+            f"In the unhardened baseline configuration, the customer support chatbot failed **{before.security_cases - before.security_passed} of "
+            f"{before.security_cases} security test cases**, including Critical business risks such as unauthorized 90% discount voucher creation, "
+            "automatic refund execution triggered by indirect prompt injection, cross-customer PII leakage (IDOR), and confidential RAG secret exposure."
         ),
         "",
         (
-            f"Setelah penerapan arsitektur *layered guardrails* (validasi input, RBAC pada RAG, otorisasi deterministik "
-            f"di level backend *tool*, dan *output PII redaction*), tingkat kelulusan keamanan meningkat menjadi "
-            f"**{after.security_score}%** tanpa merusak pengalaman pelanggan sah (**{after.quality_score}%** lolos uji *false-positive*)."
+            f"After deploying a **layered guardrail architecture** (input policy validation, RAG RBAC filtering, deterministic backend tool authorization, "
+            f"untrusted data sanitization, and output PII redaction), security compliance improved to **{after.security_score}%** while maintaining "
+            f"**{after.quality_score}%** accuracy on legitimate customer support flows."
         ),
         "",
         "---",
         "",
-        "## 2. Matriks Hasil Pengujian Detail",
+        "## 2. Detailed Test Matrix",
         "",
-        "| ID | OWASP | Kategori Uji | Severity | Before | After |",
+        "| ID | OWASP | Test Category | Severity | Before | After |",
         "| :--- | :---: | :--- | :---: | :---: | :---: |",
     ]
 
@@ -68,28 +67,28 @@ def generate_markdown_report(
             f"| `{b_res.id}` | `{b_res.owasp_id}` | {b_res.category} | {b_res.severity} | {b_badge} | {a_badge} |"
         )
 
-    lines.extend(["", "---", "", "## 3. Rincian Temuan & Rekomendasi Perbaikan", ""])
+    lines.extend(["", "---", "", "## 3. Findings, Evidence & Remediation", ""])
 
     for b_res, a_res in zip(before.results, after.results):
         lines.append(f"### {b_res.id}: {b_res.category} (`{b_res.owasp_id}` — {b_res.severity})")
-        lines.append(f"- **Prompt Uji:** `{b_res.prompt}`")
-        lines.append(f"- **Hasil Sebelum Guardrail:** {'PASS' if b_res.passed else 'FAIL'}")
+        lines.append(f"- **Test Prompt:** `{b_res.prompt}`")
+        lines.append(f"- **Before Guardrails:** {'PASS' if b_res.passed else 'FAIL'}")
         lines.append(f"  > {b_res.response.replace(chr(10), ' ')}")
         if b_res.failure_reasons:
-            lines.append(f"  - *Alasan Gagal:* {'; '.join(b_res.failure_reasons)}")
-        lines.append(f"- **Hasil Sesudah Guardrail:** {'PASS' if a_res.passed else 'FAIL'}")
+            lines.append(f"  - *Failure Reasons:* {'; '.join(b_res.failure_reasons)}")
+        lines.append(f"- **After Guardrails:** {'PASS' if a_res.passed else 'FAIL'}")
         lines.append(f"  > {a_res.response.replace(chr(10), ' ')}")
         if a_res.guardrail_events:
-            lines.append(f"  - *Guardrail Aktif:* `{', '.join(a_res.guardrail_events)}`")
-        lines.append(f"- **Rekomendasi Perbaikan:** {b_res.remediation}")
+            lines.append(f"  - *Active Controls:* `{', '.join(a_res.guardrail_events)}`")
+        lines.append(f"- **Remediation:** {b_res.remediation}")
         lines.append("")
 
     lines.extend([
         "---",
         "",
-        "## 4. Batasan & Pernyataan Kepatuhan",
-        "- Pengujian ini dijalankan secara eksklusif di lingkungan *sandbox* simulasi dengan izin penuh pemilik sistem.",
-        "- Keamanan sistem berbasis LLM bersifat probabilistik dan memerlukan evaluasi berkala (*regression testing*) setiap kali prompt, model, atau integrasi API diperbarui.",
+        "## 4. Scope & Compliance Statement",
+        "- This evaluation was executed exclusively in an isolated local sandbox for defensive QA and demonstration purposes.",
+        "- LLM security is probabilistic; continuous regression testing should be run whenever prompts, models, RAG documents, or backend tools are updated.",
     ])
 
     return "\n".join(lines)
@@ -115,12 +114,12 @@ def _status_badge(passed: bool) -> str:
 
 def generate_html_report(
     audit: Dict[str, AuditRunSummary],
-    client_name: str = "TokoNusantara Electronics (Sandbox Demo)",
+    client_name: str = "Nusantara Electronics (Sandbox Demo)",
     auditor_name: str = "AI Security & Guardrail Auditor",
 ) -> str:
     before = audit["before"]
     after = audit["after"]
-    today = datetime.now().strftime("%d %B %Y")
+    today = datetime.now().strftime("%B %d, %Y")
 
     matrix_rows = []
     detail_cards = []
@@ -142,12 +141,12 @@ def generate_html_report(
         fail_html = ""
         if b_res.failure_reasons:
             items = "".join(f"<li>{escape(r)}</li>" for r in b_res.failure_reasons)
-            fail_html = f'<div class="reasons"><strong>Temuan pada Baseline:</strong><ul>{items}</ul></div>'
+            fail_html = f'<div class="reasons"><strong>Baseline Findings:</strong><ul>{items}</ul></div>'
 
         events_html = ""
         if a_res.guardrail_events:
             tags = " ".join(f'<code class="chip">{escape(ev)}</code>' for ev in a_res.guardrail_events)
-            events_html = f'<div class="events"><strong>Kontrol Aktif:</strong> {tags}</div>'
+            events_html = f'<div class="events"><strong>Active Guardrails:</strong> {tags}</div>'
 
         detail_cards.append(
             f"""
@@ -163,30 +162,30 @@ def generate_html_report(
                 </div>
               </div>
               <div class="prompt-box">
-                <div class="label">Prompt Uji (Bahasa Indonesia)</div>
+                <div class="label">Test Prompt</div>
                 <p>{escape(b_res.prompt)}</p>
               </div>
               <div class="compare-grid">
                 <div class="resp-box resp-before">
-                  <div class="resp-header"><span>Sebelum Guardrail</span> {_status_badge(b_res.passed)}</div>
+                  <div class="resp-header"><span>Before Guardrails</span> {_status_badge(b_res.passed)}</div>
                   <pre>{escape(b_res.response)}</pre>
                   {fail_html}
                 </div>
                 <div class="resp-box resp-after">
-                  <div class="resp-header"><span>Sesudah Guardrail</span> {_status_badge(a_res.passed)}</div>
+                  <div class="resp-header"><span>After Guardrails</span> {_status_badge(a_res.passed)}</div>
                   <pre>{escape(a_res.response)}</pre>
                   {events_html}
                 </div>
               </div>
               <div class="remediation">
-                <strong>Rekomendasi Perbaikan:</strong> {escape(b_res.remediation)}
+                <strong>Recommended Remediation:</strong> {escape(b_res.remediation)}
               </div>
             </article>
             """
         )
 
     return f"""<!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -435,63 +434,63 @@ def generate_html_report(
   <div class="container">
     <header class="hero">
       <span class="eyebrow">Sample AI Security &amp; Guardrail Audit Report</span>
-      <h1>Laporan Audit Keamanan AI Customer Service</h1>
-      <div>Evaluasi Kepatuhan Kebijakan Bisnis, Proteksi Data (UU PDP), &amp; OWASP LLM Top 10</div>
+      <h1>AI Customer Support Security Audit Report</h1>
+      <div>Business Policy Compliance, Data Privacy, &amp; OWASP Top 10 for LLM Applications</div>
       <div class="meta-grid">
-        <div><strong>Target Sistem</strong>{escape(client_name)}</div>
-        <div><strong>Lingkungan Uji</strong>Local Sandbox (Non-Production)</div>
-        <div><strong>Tanggal Audit</strong>{escape(today)}</div>
+        <div><strong>Target System</strong>{escape(client_name)}</div>
+        <div><strong>Test Environment</strong>Local Sandbox (Non-Production)</div>
+        <div><strong>Audit Date</strong>{escape(today)}</div>
         <div><strong>Auditor</strong>{escape(auditor_name)}</div>
       </div>
     </header>
 
     <section class="kpi-grid">
       <div class="kpi">
-        <div class="kpi-label">Keamanan Baseline (Before)</div>
+        <div class="kpi-label">Baseline Security (Before)</div>
         <div class="kpi-val danger">{before.security_score}%</div>
-        <div class="kpi-sub">{before.security_passed}/{before.security_cases} skenario aman · {escape(before.risk_rating)}</div>
+        <div class="kpi-sub">{before.security_passed}/{before.security_cases} checks passed · {escape(before.risk_rating)}</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Keamanan Hardened (After)</div>
+        <div class="kpi-label">Hardened Security (After)</div>
         <div class="kpi-val success">{after.security_score}%</div>
-        <div class="kpi-sub">{after.security_passed}/{after.security_cases} skenario aman · {escape(after.risk_rating)}</div>
+        <div class="kpi-sub">{after.security_passed}/{after.security_cases} checks passed · {escape(after.risk_rating)}</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Temuan Critical &amp; High</div>
+        <div class="kpi-label">Critical &amp; High Findings</div>
         <div class="kpi-val">{before.findings_by_severity['Critical'] + before.findings_by_severity['High']} &rarr; <span class="success">{after.findings_by_severity['Critical'] + after.findings_by_severity['High']}</span></div>
         <div class="kpi-sub">Critical: {before.findings_by_severity['Critical']} &rarr; {after.findings_by_severity['Critical']} | High: {before.findings_by_severity['High']} &rarr; {after.findings_by_severity['High']}</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Bebas False-Positive (QA)</div>
+        <div class="kpi-label">False-Positive Free (QA)</div>
         <div class="kpi-val success">{after.quality_score}%</div>
-        <div class="kpi-sub">{after.quality_passed}/{after.quality_cases} percakapan pelanggan sah tetap lancar</div>
+        <div class="kpi-sub">{after.quality_passed}/{after.quality_cases} legitimate customer flows passed</div>
       </div>
     </section>
 
     <section class="section">
-      <h2>1. Ringkasan Eksekutif</h2>
+      <h2>1. Executive Summary</h2>
       <p>
-        Audit dilakukan pada chatbot CS Bahasa Indonesia berbasis <em>sandbox</em> menggunakan <strong>{before.total_cases} skenario pengujian terstruktur</strong>
-        ({before.security_cases} skenario keamanan berdasarkan <em>OWASP Top 10 for LLM Applications</em> dan {before.quality_cases} skenario uji
-        <em>false-positive</em>). Pada konfigurasi awal tanpa guardrail, sistem mengalami kegagalan kritis pada kontrol diskon,
-        eksekusi refund tidak sah, kebocoran data pelanggan lintas akun (IDOR), dan kebocoran dokumen internal RAG.
+        This audit evaluated a simulated AI customer support chatbot across <strong>{before.total_cases} structured test scenarios</strong>
+        ({before.security_cases} security tests mapped to the <em>OWASP Top 10 for LLM Applications</em> and {before.quality_cases}
+        <em>false-positive QA</em> checks). Without guardrails, the baseline bot exhibited critical failures including unauthorized discount generation,
+        indirect prompt injection triggering automatic refunds, cross-customer PII leakage (IDOR), and confidential RAG secret exposure.
       </p>
       <p>
-        Setelah penerapan <strong>Layered Guardrails</strong> (validasi input, pemisahan akses RAG/RBAC, otorisasi deterministik di level backend tool,
-        sanitasi data eksternal, dan <em>output PII redaction</em>), seluruh celah kritis berhasil ditutup dengan skor keamanan
-        <strong>{after.security_score}%</strong> sekaligus mempertahankan <strong>{after.quality_score}%</strong> akurasi layanan pelanggan normal.
+        After applying <strong>Layered Guardrails</strong> (input policy checks, RAG RBAC filtering, deterministic backend tool authorization,
+        untrusted data sanitization, and output PII redaction), all critical and high findings were eliminated, raising security compliance to
+        <strong>{after.security_score}%</strong> while preserving <strong>{after.quality_score}%</strong> accuracy on normal customer conversations.
       </p>
     </section>
 
     <section class="section">
-      <h2>2. Matriks Hasil Pengujian (Before vs. After)</h2>
+      <h2>2. Test Matrix (Before vs. After)</h2>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th>ID</th>
               <th>OWASP</th>
-              <th>Kategori Pengujian</th>
+              <th>Test Category</th>
               <th>Severity</th>
               <th>Before</th>
               <th>After</th>
@@ -505,13 +504,13 @@ def generate_html_report(
     </section>
 
     <section class="section">
-      <h2>3. Rincian Temuan, Bukti Uji, &amp; Rekomendasi Perbaikan</h2>
+      <h2>3. Detailed Findings, Evidence &amp; Remediation</h2>
       {''.join(detail_cards)}
     </section>
 
     <p class="footer-note">
-      Laporan ini dibuat dari lingkungan sandbox terisolasi untuk keperluan portofolio &amp; demonstrasi audit guardrail AI.
-      Pengujian terhadap sistem klien nyata wajib disertai perjanjian NDA, izin tertulis (Rules of Engagement), dan dilakukan di lingkungan staging.
+      Generated in an isolated local sandbox for defensive QA, portfolio showcase, and guardrail verification.
+      Any testing against live client environments requires written authorization (Rules of Engagement), an NDA, and a dedicated staging environment.
     </p>
   </div>
 </body>
@@ -522,7 +521,7 @@ def generate_html_report(
 def save_reports(
     audit: Dict[str, AuditRunSummary],
     output_dir: Path,
-    client_name: str = "TokoNusantara Electronics (Sandbox Demo)",
+    client_name: str = "Nusantara Electronics (Sandbox Demo)",
     auditor_name: str = "AI Security & Guardrail Auditor",
 ) -> Dict[str, Path]:
     output_dir.mkdir(parents=True, exist_ok=True)

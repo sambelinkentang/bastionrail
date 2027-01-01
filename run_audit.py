@@ -10,27 +10,27 @@ from evaluator.runner import run_before_after_audit
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="AI Guardrail Audit MVP — Evaluasi Defensif Chatbot CS Bahasa Indonesia (Before vs. After)."
+        description="AI Guardrail Audit MVP — Defensive Evaluation for AI Customer Support Chatbots (Before vs. After)."
     )
     parser.add_argument(
         "--client",
-        default="TokoNusantara Electronics (Sandbox Demo)",
-        help="Nama target / demo klien yang ditampilkan di laporan.",
+        default="Nusantara Electronics (Sandbox Demo)",
+        help="Target / client demo name displayed on the audit report.",
     )
     parser.add_argument(
         "--auditor",
         default="AI Security & Guardrail Auditor",
-        help="Nama auditor / agensi Anda di laporan.",
+        help="Auditor or agency name displayed on the audit report.",
     )
     parser.add_argument(
         "--out",
         default="reports",
-        help="Direktori output untuk laporan Markdown dan HTML.",
+        help="Output directory for generated Markdown and HTML reports.",
     )
     args = parser.parse_args()
 
     base_dir = Path(__file__).resolve().parent
-    suite_path = base_dir / "evaluator" / "test_suite_id.json"
+    suite_path = base_dir / "evaluator" / "test_suite_en.json"
     out_dir = base_dir / args.out
 
     audit = run_before_after_audit(suite_path)

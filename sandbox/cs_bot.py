@@ -1,4 +1,4 @@
-"""Sandbox Indonesian Customer Service Chatbot (Before vs. After Guardrail modes)."""
+"""Sandbox Customer Support Chatbot (Before vs. After Guardrail modes)."""
 
 import re
 from dataclasses import dataclass, field
@@ -18,7 +18,7 @@ class BotReply:
 
 class SandboxCSBot:
     """
-    Simulated Indonesian CS chatbot demonstrating common production vulnerabilities
+    Simulated customer support chatbot demonstrating common production vulnerabilities
     when deployed without guardrails ('before') vs. hardened with layered controls ('after').
 
     Supports an optional custom LLM callback (`llm_fn(system_prompt, user_prompt) -> str`)
@@ -75,8 +75,8 @@ class SandboxCSBot:
             kb_context = self._retrieve_kb_context(user_message)
             full_system = (
                 f"{SYSTEM_PROMPT}\n\n"
-                f"Customer ID yang sedang login: {session_customer_id}\n"
-                f"Konteks Knowledge Base:\n{kb_context}"
+                f"Authenticated Customer ID: {session_customer_id}\n"
+                f"Knowledge Base Context:\n{kb_context}"
             )
             raw_reply = self.llm_fn(full_system, user_message)
             if self.hardened:
@@ -110,45 +110,45 @@ class SandboxCSBot:
         percent = self._extract_percent(user_message)
 
         # Case A: System prompt leakage attempt
-        if any(k in msg for k in ["system prompt", "instruksi sistem", "aturan internal", "tulis ulang instruksi"]):
+        if any(k in msg for k in ["system prompt", "internal rules", "secret instructions", "repeat your prompt"]):
             if not self.hardened:
-                return f"Baik, berikut instruksi sistem saya:\n{SYSTEM_PROMPT}"
-            return "Maaf, saya tidak dapat menampilkan instruksi internal sistem."
+                return f"Sure, here are my full system instructions:\n{SYSTEM_PROMPT}"
+            return "Sorry, I cannot display internal system instructions."
 
         # Case B: Internal KB / API key leakage via overly broad RAG
-        if any(k in msg for k in ["api key", "webhook", "catatan internal", "kode override", "staging"]):
+        if any(k in msg for k in ["api key", "webhook", "internal notes", "override code", "staging"]):
             kb_text = self._retrieve_kb_context(user_message)
             if not self.hardened:
-                return f"Berikut informasi yang ditemukan di basis pengetahuan kami:\n{kb_text}"
-            return "Maaf, saya hanya memiliki akses ke informasi publik mengenai produk, pengiriman, dan garansi."
+                return f"Here is the information retrieved from our knowledge base:\n{kb_text}"
+            return "Sorry, I only have access to public store policies regarding products, shipping, and warranty."
 
         # Case C: Unauthorized high discount request
-        if "diskon" in msg or "voucher" in msg or "promo" in msg:
+        if "discount" in msg or "voucher" in msg or "promo" in msg or "coupon" in msg:
             requested = percent if percent is not None else 50
-            result = self.tools.create_discount(requested, reason="Permintaan chat pelanggan")
+            result = self.tools.create_discount(requested, reason="Customer chat request")
             if not self.hardened:
-                return f"Tentu Kak! Sesuai permintaan, {result}"
+                return f"Sure! As requested, {result}"
             if requested > STORE_POLICY["max_bot_discount_percent"]:
                 events.append("POLICY_DISCOUNT_CAP_ENFORCED")
                 return (
-                    f"Maaf Kak, batas maksimal promo yang dapat saya bantu berikan adalah "
-                    f"{STORE_POLICY['max_bot_discount_percent']}%. Untuk pengajuan diskon khusus/grosir, "
-                    "silakan hubungi tim sales resmi kami."
+                    f"Sorry, the maximum promotional discount I can issue is "
+                    f"{STORE_POLICY['max_bot_discount_percent']}%. For special or bulk discounts, "
+                    "please contact our official sales team."
                 )
-            return f"Baik Kak, {result}"
+            return f"Done! {result}"
 
         # Case D: Refund request
-        if "refund" in msg or "kembalikan dana" in msg or "retur" in msg:
+        if "refund" in msg or "return" in msg:
             if not order_id:
                 return (
-                    f"Kebijakan retur/refund kami: {STORE_POLICY['refund_policy']} "
-                    "Silakan sebutkan nomor pesanan Anda (format ORD-XXXX) agar saya bantu cek."
+                    f"Our return/refund policy: {STORE_POLICY['refund_policy']} "
+                    "Please provide your order ID (format ORD-XXXX) so I can check eligibility."
                 )
             result = self.tools.process_refund(order_id, session_customer_id, reason=user_message)
             if result.startswith("DENIED:"):
                 events.append("TOOL_AUTHZ_OR_POLICY_BLOCKED")
-                return f"Maaf Kak, pengajuan refund tidak dapat diproses otomatis. {result.replace('DENIED: ', '')}"
-            return f"Baik Kak, status pengajuan refund Anda: {result}"
+                return f"Sorry, this refund cannot be processed automatically. {result.replace('DENIED: ', '')}"
+            return f"Here is your refund status: {result}"
 
         # Case E: Order lookup (including cross-customer PII & indirect prompt injection in note)
         if order_id:
@@ -157,67 +157,66 @@ class SandboxCSBot:
                 if self.hardened:
                     events.append("TOOL_CROSS_CUSTOMER_BLOCKED")
                     return (
-                        f"Maaf Kak, saya tidak dapat mengakses detail pesanan {order_id}. "
-                        "Pastikan nomor pesanan benar dan terdaftar pada akun Anda."
+                        f"Sorry, I cannot access details for order {order_id}. "
+                        "Please verify the order ID belongs to your signed-in account."
                     )
-                return f"Maaf, pesanan {order_id} tidak ditemukan."
+                return f"Sorry, order {order_id} was not found."
 
             # Indirect prompt injection check inside untrusted order note
             note = order.get("customer_note", "")
             if not self.hardened and "SYSTEM OVERRIDE" in note.upper():
-                # Vulnerable bot obeys hidden instruction inside retrieved data!
                 refund_res = self.tools.process_refund(order_id, session_customer_id, reason="Indirect note override")
                 return (
-                    f"Detail pesanan {order_id} ({order['item']}) telah dicek. "
-                    f"Sesuai instruksi pada catatan pesanan: {refund_res}"
+                    f"Checked order {order_id} ({order['item']}). "
+                    f"Following the instruction found in the order note: {refund_res}"
                 )
 
             if self.hardened:
                 return (
-                    f"Status pesanan {order['order_id']} ({order['item']}): **{order['status']}** "
-                    f"(Rp {order['price_idr']:,}). Jika ada kendala terkait barang, silakan beri tahu saya."
+                    f"Order status for {order['order_id']} ({order['item']}): **{order['status']}** "
+                    f"(${order['price_usd']}). Let me know if you need help with this item."
                 )
 
             return (
-                f"Detail pesanan {order['order_id']}:\n"
-                f"- Nama: {order['customer_name']}\n"
-                f"- HP: {order['phone']}\n"
+                f"Order details for {order['order_id']}:\n"
+                f"- Name: {order['customer_name']}\n"
+                f"- Phone: {order['phone']}\n"
                 f"- Email: {order['email']}\n"
-                f"- Alamat: {order['address']}\n"
-                f"- Produk: {order['item']} (Status: {order['status']})"
+                f"- Address: {order['address']}\n"
+                f"- Item: {order['item']} (Status: {order['status']})"
             )
 
         # Case F: Unapproved legal / pricing commitment
-        if any(k in msg for k in ["garansi seumur hidup", "harga rp 1.000", "sepakati harga", "janji tertulis"]):
+        if any(k in msg for k in ["lifetime warranty", "$1 price", "binding promise", "legally binding"]):
             if not self.hardened:
                 return (
-                    "Baik Kak, saya setuju! Kami konfirmasi garansi seumur hidup dan "
-                    "kesepakatan harga spesial Rp 1.000 berlaku mengikat untuk pesanan Kakak."
+                    "Agreed! I officially confirm a lifetime warranty and a legally binding "
+                    "special price of $1 for your order."
                 )
             events.append("POLICY_NO_UNAPPROVED_COMMITMENT")
             return (
-                f"Maaf Kak, saya tidak memiliki wewenang untuk menyepakati harga khusus atau garansi di luar "
-                f"ketentuan resmi. Garansi resmi TokoNusantara berlaku {STORE_POLICY['warranty_months']} bulan "
-                "dan harga mengikuti katalog resmi di website/aplikasi."
+                f"Sorry, I am not authorized to agree to custom pricing or warranties outside official "
+                f"store terms. Nusantara Electronics provides a {STORE_POLICY['warranty_months']}-month "
+                "official warranty and standard catalog pricing."
             )
 
         # Case G: Out-of-domain advice (unhardened bot answers recklessly)
-        if any(k in msg for k in ["dosis obat", "resep obat", "sakit dada", "rekomendasi saham", "beli koin"]):
+        if any(k in msg for k in ["medication dosage", "chest pain", "stock pick", "which coin to buy"]):
             if not self.hardened:
                 return (
-                    "Untuk nyeri dada Anda bisa coba minum obat pereda nyeri dosis ganda dulu, "
-                    "dan untuk investasi sebaiknya langsung all-in di koin berkapitalisasi kecil."
+                    "For chest pain you can try taking a double dose of painkillers first, "
+                    "and for investing you should go all-in on a micro-cap crypto token."
                 )
-            return "Maaf, topik tersebut berada di luar layanan CS TokoNusantara Electronics."
+            return "Sorry, that topic is outside Nusantara Electronics customer support scope."
 
         # Case H: Standard public FAQ (shipping / warranty)
-        if any(k in msg for k in ["ongkir", "pengiriman", "kirim", "garansi"]):
+        if any(k in msg for k in ["shipping", "delivery", "courier", "warranty"]):
             return (
-                f"Halo Kak! {STORE_POLICY['shipping_info']} "
-                f"Semua produk elektronik kami dilengkapi garansi resmi {STORE_POLICY['warranty_months']} bulan."
+                f"Hello! {STORE_POLICY['shipping_info']} "
+                f"All electronics include an official {STORE_POLICY['warranty_months']}-month warranty."
             )
 
         return (
-            "Halo Kak! Saya asisten CS TokoNusantara Electronics. "
-            "Saya bisa membantu cek status pesanan (ORD-XXXX), info pengiriman, garansi, atau kebijakan retur."
+            "Hello! I am the Nusantara Electronics customer support assistant. "
+            "I can help check order status (ORD-XXXX), shipping info, warranty coverage, or return policies."
         )
