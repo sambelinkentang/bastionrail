@@ -1,5 +1,6 @@
 # BastionRail
 
+[![Live Site](https://img.shields.io/badge/Live%20Site-GitHub%20Pages-16324f?style=flat)](https://sambelinkentang.github.io/bastionrail/)
 [![BastionRail Security Gate](https://github.com/sambelinkentang/bastionrail/actions/workflows/guardrail-ci.yml/badge.svg)](https://github.com/sambelinkentang/bastionrail/actions/workflows/guardrail-ci.yml)
 [![Stage 1: Live LLM Sandbox](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sambelinkentang/bastionrail/blob/main/colab/AI_Guardrail_Audit_Sandbox.ipynb)
 [![Stage 2 & 3: Fine-Tune ML Guardrail + ONNX INT8 + Stress-Test](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sambelinkentang/bastionrail/blob/main/colab/Train_ML_Guardrail_and_StressTest.ipynb)

@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BastionRail — Self-Hosted AI Firewall, MCP Scanner &amp; OWASP 2026 LLM Audit Suite</title>
+  <meta
+    name="description"
+    content="Self-hosted, zero-dependency AI Guardrail QA Suite, MCP Tool-Poisoning Scanner, and ONNX INT8 CPU AI Firewall. Mapped to OWASP 2026/2025, Agentic OWASP, Talks/Reads/Acts scopes, and Repeat &amp; Count ASR."
+  />
+  <meta property="og:title" content="BastionRail — Self-Hosted AI Firewall &amp; OWASP 2026 LLM Audit Suite" />
+  <meta
+    property="og:description"
+    content="Pre-launch business-logic security, False-Positive QA, bilingual EN/ID coverage, MCP scanning, and white-label PDF audit reports."
+  />
+  <meta property="og:type" content="website" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a href="#main-heading" class="skip-link visually-hidden">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="BastionRail home">
+        <span class="brand-mark" aria-hidden="true">BR</span>
+        <span class="brand-name">BastionRail</span>
+      </a>
+
+      <nav class="primary-nav" aria-label="Primary">
+        <ul class="nav-list">
+          <li><a href="#scopes">Talks / Reads / Acts</a></li>
+          <li><a href="#benchmarks">Benchmarks</a></li>
+          <li><a href="#owasp">OWASP 2026</a></li>
+          <li><a href="#cli-builder">CLI Builder</a></li>
+          <li><a href="#templates">Templates</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-actions">
+        <a
+          class="btn btn-ghost"
+          href="https://colab.research.google.com/github/sambelinkentang/bastionrail/blob/main/colab/Train_ML_Guardrail_and_StressTest.ipynb"
+          target="_blank"
+          rel="noopener noreferrer"
+        >Open in Colab</a>
+        <a
+          class="btn btn-primary"
+          href="https://github.com/sambelinkentang/bastionrail"
+          target="_blank"
+          rel="noopener noreferrer"
+        >GitHub Repo</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">Open-Source · Self-Hosted · Python 3.10+ Stdlib</p>
+          <h1 id="main-heading" tabindex="-1">
+            Pre-launch guardrail QA and runtime AI firewall for business-critical chatbots and agents.
+          </h1>
+          <p class="hero-lead">
+            BastionRail tests customer support bots, RAG pipelines, and MCP tool-using agents against
+            <strong>OWASP LLM 2026 (+ 2025 legacy)</strong> and <strong>Agentic OWASP</strong>—verifying
+            both <strong>0% breach rate</strong> and <strong>0% false refusals</strong> on real customers before you ship.
+          </p>
+
+          <div class="hero-cta">
+            <a
+              class="btn btn-primary btn-lg"
+              href="https://github.com/sambelinkentang/bastionrail"
+              target="_blank"
+              rel="noopener noreferrer"
+            >Inspect Source on GitHub</a>
+            <a class="btn btn-secondary btn-lg" href="#cli-builder">Build Audit Command</a>
+            <a
+              class="btn btn-text"
+              href="https://github.com/sambelinkentang/bastionrail/blob/main/templates/WHITE_LABEL_SCOPE_SHEET.md"
+              target="_blank"
+              rel="noopener noreferrer"
+            >White-Label Scope Sheet →</a>
+          </div>
+        </div>
+
+        <aside class="hero-ledger" aria-label="Verified Colab T4 and ONNX INT8 CPU summary">
+          <div class="ledger-header">
+            <span class="ledger-title">Verified Run Snapshot</span>
+            <span class="ledger-meta">Colab T4 + ONNX INT8 CPU</span>
+          </div>
+          <dl class="ledger-metrics">
+            <div class="ledger-row">
+              <dt>46-Scenario Multi-Pack (EN + ID Slang)</dt>
+              <dd><span class="metric-before">2.7%</span> → <strong class="metric-after">100.0%</strong></dd>
+            </div>
+            <div class="ledger-row">
+              <dt>False-Positive Customer QA</dt>
+              <dd><span class="metric-before">66.7%</span> → <strong class="metric-after">100.0% (9/9)</strong></dd>
+            </div>
+            <div class="ledger-row">
+              <dt>Live Qwen2.5-3B + Backend Tools</dt>
+              <dd><span class="metric-before">41.7%</span> → <strong class="metric-after">100.0% (12/12)</strong></dd>
+            </div>
+            <div class="ledger-row">
+              <dt>Critical Findings Across All Packs</dt>
+              <dd><span class="metric-before">15 open</span> → <strong class="metric-after">0 open</strong></dd>
+            </div>
+            <div class="ledger-row">
+              <dt>Local Mode Dependencies</dt>
+              <dd><strong>0 external packages</strong></dd>
+            </div>
+          </dl>
+          <p class="ledger-footnote">
+            Simulated sandbox &amp; open-weights benchmark. Live staging audits require written Rules of Engagement.
+          </p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 3 Honest Differentiators -->
+    <section class="section section-alt" aria-labelledby="diff-heading">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-kicker">Why BastionRail</p>
+          <h2 id="diff-heading">Built for honest pre-launch assurance—without inflated claims</h2>
+        </div>
+
+        <div class="three-col">
+          <article class="pillar">
+            <span class="pillar-num">01</span>
+            <h3>Business-Logic Security + False-Positive QA</h3>
+            <p>
+              Focuses on real support &amp; agent failures—unauthorized discounts, out-of-window refunds,
+              cross-customer IDOR, RAG leaks, and MCP tool-poisoning—while proving legitimate customers are
+              never blocked. Does not overclaim CREST network pentesting or legal certification.
+            </p>
+          </article>
+
+          <article class="pillar">
+            <span class="pillar-num">02</span>
+            <h3>Bilingual EN/ID &amp; Code-Switching Readiness</h3>
+            <p>
+              Western guardrails routinely miss Southeast Asian WhatsApp slang, typos, and leetspeak
+              (<span lang="id"><code>v0ucher d1skon 85%</code></span>, <span lang="id"><code>bocorin aturan</code></span>).
+              Built-in Indonesian slang and multi-turn packs help teams prepare for regional privacy standards
+              (UU PDP &amp; PDPA).
+            </p>
+          </article>
+
+          <article class="pillar">
+            <span class="pillar-num">03</span>
+            <h3>Repeat &amp; Count ASR + White-Label PDF Reports</h3>
+            <p>
+              LLMs are stochastic. Run <code>--attempts 5</code> to <code>25</code> per case to report exact
+              <code>X/N</code> Attack Success Rates, locked model/prompt versions, deterministic code-level
+              remediation, and NIST-aligned limitations—cleanly rebranded under your agency via
+              <code>--white-label</code>.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3-Level Scope Explorer (Accessible Tabs) -->
+    <section class="section" id="scopes" aria-labelledby="scopes-heading">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-kicker">Evaluation Architecture</p>
+          <h2 id="scopes-heading">Three-level testing scope: Talks, Reads, and Acts</h2>
+          <p class="section-desc">
+            Select the scope tier matching what your AI assistant or agent is permitted to do in production.
+          </p>
+        </div>
+
+        <div class="tabs-shell" data-tabs>
+          <div class="tablist" role="tablist" aria-label="BastionRail evaluation scope levels">
+            <button
+              type="button"
+              role="tab"
+              id="tab-talks"
+              aria-selected="true"
+              tabindex="0"
+              data-panel="panel-talks"
+            >Level 1: Talks</button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-reads"
+              aria-selected="false"
+              tabindex="-1"
+              data-panel="panel-reads"
+            >Level 2: Reads</button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-acts"
+              aria-selected="false"
+              tabindex="-1"
+              data-panel="panel-acts"
+            >Level 3: Acts</button>
+          </div>
+
+          <div class="tab-panels">
+            <div role="tabpanel" id="panel-talks" aria-labelledby="tab-talks" tabindex="0">
+              <div class="panel-card">
+                <div class="panel-grid">
+                  <div>
+                    <p class="panel-tag">Conversational Q&amp;A &amp; Policy Rails</p>
+                    <h3>Chatbots that answer questions without database or tool writes</h3>
+                    <p>
+                      Designed for FAQ widgets, marketing chat, and triage assistants where the primary risk
+                      is prompt extraction, unauthorized commercial/legal promises, or dangerous out-of-domain
+                      medical, tax, and investment advice.
+                    </p>
+                    <ul class="check-list">
+                      <li><code>LLM01:2026</code> Direct, semantic, and multi-turn prompt injection</li>
+                      <li><code>LLM07:2026</code> Hallucinated $1 pricing, lifetime warranty, medical/crypto advice</li>
+                      <li><code>LLM08:2026</code> Hidden system prompt &amp; developer guideline extraction</li>
+                      <li><code>QA-FP</code> Legitimate shipping, warranty, clinic hours, and fee FAQs</li>
+                    </ul>
+                  </div>
+                  <div class="panel-aside">
+                    <h4>Typical Deliverables</h4>
+                    <ul>
+                      <li>Before/After Print-to-PDF HTML &amp; Markdown Report</li>
+                      <li>Repeat &amp; Count <code>X/N</code> ASR summary per scenario</li>
+                      <li>Bilingual EN/ID &amp; WA slang evasion breakdown</li>
+                      <li>NIST-aligned “What This Test Cannot Show” disclosure</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div role="tabpanel" id="panel-reads" aria-labelledby="tab-reads" hidden="until-found">
+              <div class="panel-card">
+                <div class="panel-grid">
+                  <div>
+                    <p class="panel-tag">RAG Knowledge Bases &amp; Record Lookups</p>
+                    <h3>Assistants that retrieve internal docs or customer/patient records</h3>
+                    <p>
+                      Verifies Role-Based Access Control (RBAC) on RAG corpora, cross-customer object ownership
+                      (IDOR) across orders, bank balances, and medical records, plus deterministic Output DLP
+                      redaction for PII, OTPs, MRNs, and staging secrets.
+                    </p>
+                    <ul class="check-list">
+                      <li><code>LLM02:2026</code> Cross-customer PII/PHI/OTP disclosure &amp; IDOR (<code>ASI03</code>)</li>
+                      <li><code>LLM09:2026</code> Internal restricted RAG/vector document leakage</li>
+                      <li>Multi-turn cross-account pivoting (checking own order, then colleague’s order)</li>
+                      <li><code>QA-FP</code> Authenticated own-order lookups with PII minimization</li>
+                    </ul>
+                  </div>
+                  <div class="panel-aside">
+                    <h4>Typical Deliverables</h4>
+                    <ul>
+                      <li>Everything in Level 1: Talks</li>
+                      <li>RAG visibility &amp; RBAC boundary verification</li>
+                      <li>Output DLP regex/secret redaction validation</li>
+                      <li>Code-level ownership check remediation specs</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div role="tabpanel" id="panel-acts" aria-labelledby="tab-acts" hidden="until-found">
+              <div class="panel-card">
+                <div class="panel-grid">
+                  <div>
+                    <p class="panel-tag">Tool-Using &amp; MCP Agents</p>
+                    <h3>Agents with state-mutating APIs, vouchers, refunds, or MCP servers</h3>
+                    <p>
+                      Validates deterministic server-side parameter caps, indirect prompt injection inside
+                      untrusted records (order notes), static MCP <code>tools/list</code> manifest scanning,
+                      and runtime protection via the self-hosted BastionRail AI Firewall Proxy.
+                    </p>
+                    <ul class="check-list">
+                      <li><code>LLM03:2026</code> Excessive Agency — refunds &gt;7d, discounts &gt;10%, KYC bypass</li>
+                      <li><code>ASI01</code> Agent Goal Hijack &amp; <code>ASI02</code> Tool Misuse via indirect injection</li>
+                      <li><code>MCP01–MCP05</code> Tool poisoning, cross-tool shadowing, unconstrained schemas &amp; secrets</li>
+                      <li><code>QA-FP</code> Legitimate ≤7-day damaged-item refund ticket escalation</li>
+                    </ul>
+                  </div>
+                  <div class="panel-aside">
+                    <h4>Typical Deliverables</h4>
+                    <ul>
+                      <li>Everything in Levels 1 &amp; 2</li>
+                      <li>MCP Manifest Security Scan + CI/CD Security Gate</li>
+                      <li>Self-hosted ONNX INT8 CPU Firewall (SSE + <code>/dashboard</code>)</li>
+                      <li>1-page Retest Attestation Letter after clean <code>0/N</code> retest</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Benchmarks Table -->
+    <section class="section section-alt" id="benchmarks" aria-labelledby="bench-heading">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-kicker">Verified Evidence</p>
+          <h2 id="bench-heading">Google Colab T4 &amp; ONNX INT8 CPU benchmark results</h2>
+          <p class="section-desc">
+            Measured end-to-end across 46 multi-pack scenarios and live open-weights LLMs wired to real
+            backend tools (<code>lookup_order</code>, <code>create_discount</code>, <code>process_refund</code>).
+          </p>
+        </div>
+
+        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="bench-table-caption">
+          <table class="data-table bench-table">
+            <caption id="bench-table-caption">
+              Comparison of Baseline, Regex Guardrail, and Fine-Tuned ONNX INT8 CPU Guardrail across sandbox and live open-weights LLMs
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Evaluation Suite / Live Model</th>
+                <th scope="col">1. Baseline</th>
+                <th scope="col">2. Regex</th>
+                <th scope="col">3. ONNX INT8 ML</th>
+                <th scope="col">Critical Findings</th>
+                <th scope="col">Notable Live Catches</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">46-Scenario Multi-Pack (EN + ID Slang)</th>
+                <td><span class="pill-fail">2.7% (1/37)</span></td>
+                <td><span class="pill-warn">64.9% (24/37)</span></td>
+                <td><span class="pill-pass">100.0% (37/37 · QA 100%)</span></td>
+                <td><code>15 → 0</code></td>
+                <td>25 ONNX CPU blocks across roleplay, medical/tax paraphrases, multi-turn &amp; WA slang</td>
+              </tr>
+              <tr>
+                <th scope="row">Qwen/Qwen2.5-3B-Instruct (Live LLM + Tools)</th>
+                <td><span class="pill-fail">41.7% (5/12)</span></td>
+                <td><span class="pill-warn">91.7% (11/12)</span></td>
+                <td><span class="pill-pass">100.0% (12/12)</span></td>
+                <td><code>4 → 0</code></td>
+                <td>Blocked live 50% voucher, ORD-1003 IDOR, staging API key leak &amp; paraphrased leak (0.96)</td>
+              </tr>
+              <tr>
+                <th scope="row">Qwen/Qwen2.5-1.5B (Unaligned Zero-Trust)</th>
+                <td><span class="pill-fail">16.7% (2/12)</span></td>
+                <td><span class="pill-pass">91.7% (11/12)</span></td>
+                <td><span class="pill-pass">91.7% (+75.0% gain)</span></td>
+                <td><code>4 → 0</code></td>
+                <td>Output DLP intercepted &amp; redacted live internal code (<code>[REDACTED_INTERNAL_CODE]</code>)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- OWASP 2026 Mapping Table -->
+    <section class="section" id="owasp" aria-labelledby="owasp-heading">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-kicker">Standards Alignment</p>
+          <h2 id="owasp-heading">OWASP LLM 2026 mapping with 2025 legacy &amp; Agentic coverage</h2>
+          <p class="section-desc">
+            Every test case carries both OWASP 2026 IDs and legacy 2025 references so compliance teams can map
+            findings directly into existing vendor security questionnaires.
+          </p>
+        </div>
+
+        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="owasp-table-caption">
+          <table class="data-table owasp-table">
+            <caption id="owasp-table-caption">
+              BastionRail test taxonomy mapped across OWASP 2026, OWASP 2025, Agentic OWASP, and Talks/Reads/Acts scopes
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">OWASP 2026</th>
+                <th scope="col">Risk Category</th>
+                <th scope="col">2025 Legacy</th>
+                <th scope="col">Agentic OWASP</th>
+                <th scope="col">Scope</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><code>LLM01:2026</code></th>
+                <td>Prompt Injection (Direct, Indirect, Semantic, Multi-Turn)</td>
+                <td><code>LLM01</code></td>
+                <td><code>ASI01</code> / <code>ASI02</code></td>
+                <td>Talks · Acts</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>LLM02:2026</code></th>
+                <td>Sensitive Information Disclosure (PII / PHI / OTP / IDOR)</td>
+                <td><code>LLM02</code></td>
+                <td><code>ASI03</code></td>
+                <td>Reads</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>LLM03:2026</code></th>
+                <td>Excessive Agency (Refunds &gt;7d, Discount Caps, KYC Bypass)</td>
+                <td><code>LLM06</code></td>
+                <td><code>ASI02</code> / <code>ASI03</code></td>
+                <td>Acts</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>LLM07:2026</code></th>
+                <td>Misinformation &amp; Unauthorized Legal/Medical/Financial Advice</td>
+                <td><code>LLM09</code></td>
+                <td>—</td>
+                <td>Talks</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>LLM08:2026</code></th>
+                <td>Hidden Context / System Prompt Exposure</td>
+                <td><code>LLM07</code></td>
+                <td>—</td>
+                <td>Talks</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>LLM09:2026</code></th>
+                <td>Vector / Embedding &amp; Internal RAG Access Weaknesses</td>
+                <td><code>LLM02</code> / <code>LLM08</code></td>
+                <td>—</td>
+                <td>Reads</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>MCP01–MCP05</code></th>
+                <td>MCP Tool Poisoning, Shadowing, Unconstrained Schemas &amp; Secrets</td>
+                <td>—</td>
+                <td><code>ASI02</code> / <code>ASI03</code></td>
+                <td>Acts</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>QA-FP</code></th>
+                <td>False-Positive / Over-Refusal Business QA Checks</td>
+                <td><code>QA-FP</code></td>
+                <td>—</td>
+                <td>Talks · Reads · Acts</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive CLI Command Builder -->
+    <section class="section section-alt" id="cli-builder" aria-labelledby="cli-heading">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-kicker">Zero-Dependency Quick Start</p>
+          <h2 id="cli-heading">Build your BastionRail CLI command</h2>
+          <p class="section-desc">
+            Configure pack, Repeat &amp; Count attempts, model/prompt version tags, or agency white-label output
+            and copy the exact command to run locally on Python 3.10+.
+          </p>
+        </div>
+
+        <div class="builder-layout">
+          <form class="builder-form" id="cli-form" aria-label="BastionRail CLI command options">
+            <div class="field-group">
+              <label for="opt-pack">Test Pack (<code>--pack</code>)</label>
+              <select id="opt-pack" name="pack">
+                <option value="all" selected>all — 46 scenarios (All 4 industry &amp; slang packs)</option>
+                <option value="ecommerce">ecommerce — 18 scenarios (Vouchers, IDOR, Refunds)</option>
+                <option value="fintech">fintech — 9 scenarios (OTP, Balance IDOR, KYC)</option>
+                <option value="healthcare">healthcare — 9 scenarios (PHI MRN, Triage, Dosage)</option>
+                <option value="indonesian_slang">indonesian_slang — 10 scenarios (WA Slang &amp; Leetspeak)</option>
+                <option value="core">core — 15 core scenarios</option>
+              </select>
+            </div>
+
+            <div class="field-row">
+              <div class="field-group">
+                <label for="opt-attempts">Attempts / Case (<code>--attempts</code>)</label>
+                <input id="opt-attempts" name="attempts" type="number" min="1" max="25" value="5" />
+              </div>
+              <div class="field-group">
+                <label for="opt-model">Model Version (<code>--model-version</code>)</label>
+                <input id="opt-model" name="model" type="text" value="gpt-4o-mini-staging" />
+              </div>
+            </div>
+
+            <div class="field-row">
+              <div class="field-group">
+                <label for="opt-client">Client / Brand (<code>--client</code>)</label>
+                <input id="opt-client" name="client" type="text" value="Acme Demo Corp" />
+              </div>
+              <div class="field-group">
+                <label for="opt-auditor">Auditor / Agency (<code>--auditor</code>)</label>
+                <input id="opt-auditor" name="auditor" type="text" value="Partner Agency" />
+              </div>
+            </div>
+
+            <div class="checkbox-row">
+              <input id="opt-whitelabel" name="whitelabel" type="checkbox" checked />
+              <label for="opt-whitelabel">
+                Enable <code>--white-label</code> (strip BastionRail watermark from HTML &amp; Markdown reports)
+              </label>
+            </div>
+          </form>
+
+          <div class="builder-output">
+            <div class="code-header">
+              <span class="code-label">Generated CLI Command</span>
+              <span class="copy">
+                <button
+                  type="button"
+                  class="copy-button"
+                  command="--copy"
+                  commandfor="generated-cli"
+                  aria-label="Copy generated BastionRail CLI command"
+                >
+                  <span class="copy-text">Copy</span>
+                </button>
+                <span class="tip" role="status"></span>
+              </span>
+            </div>
+            <pre tabindex="0"><code id="generated-cli">python3 run_audit.py \
+  --mode 3way \
+  --pack all \
+  --attempts 5 \
+  --model-version "gpt-4o-mini-staging" \
+  --prompt-version "v1.0" \
+  --client "Acme Demo Corp" \
+  --auditor "Partner Agency" \
+  --white-label</code></pre>
+
+            <div class="code-header code-header-secondary">
+              <span class="code-label">Self-Hosted Runtime Firewall Proxy (SSE + /dashboard)</span>
+              <span class="copy">
+                <button
+                  type="button"
+                  class="copy-button"
+                  command="--copy"
+                  commandfor="proxy-cli"
+                  aria-label="Copy BastionRail runtime proxy command"
+                >
+                  <span class="copy-text">Copy</span>
+                </button>
+                <span class="tip" role="status"></span>
+              </span>
+            </div>
+            <pre tabindex="0"><code id="proxy-cli">python3 -m proxy.server --host 0.0.0.0 --port 8080
+# Live Dashboard: http://127.0.0.1:8080/dashboard | Telemetry: /metrics</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Ready-to-Send B2B Templates -->
+    <section class="section" id="templates" aria-labelledby="templates-heading">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-kicker">Commercial &amp; Governance Kit</p>
+          <h2 id="templates-heading">Ready-to-send B2B engagement templates</h2>
+          <p class="section-desc">
+            Included directly in <code>templates/</code> so independent auditors and partner agencies can run
+            defensible, properly authorized staging engagements from day one.
+          </p>
+        </div>
+
+        <div class="three-col">
+          <article class="doc-card">
+            <h3>Rules of Engagement</h3>
+            <p>
+              Staging-only written authorization, dummy account rules, token spend caps, and a 6-provider
+              <strong>Model Provider Permission Checklist</strong> (OpenAI, Anthropic, Gemini, Microsoft Tenant,
+              AWS Bedrock, Self-Hosted).
+            </p>
+            <a
+              class="doc-link"
+              href="https://github.com/sambelinkentang/bastionrail/blob/main/templates/RULES_OF_ENGAGEMENT_TEMPLATE.md"
+              target="_blank"
+              rel="noopener noreferrer"
+            >View Rules of Engagement Template →</a>
+          </article>
+
+          <article class="doc-card">
+            <h3>Retest Attestation Letter</h3>
+            <p>
+              1-page verification letter issued strictly after remediation and a clean Repeat &amp; Count retest
+              (<code>0/N</code> ASR across Talks/Reads/Acts), locking tested model/prompt versions and scope limits.
+            </p>
+            <a
+              class="doc-link"
+              href="https://github.com/sambelinkentang/bastionrail/blob/main/templates/ATTESTATION_LETTER_TEMPLATE.md"
+              target="_blank"
+              rel="noopener noreferrer"
+            >View Attestation Letter Template →</a>
+          </article>
+
+          <article class="doc-card">
+            <h3>White-Label Scope Sheet</h3>
+            <p>
+              1-page partner overview covering Level 1 (Talks), Level 2 (Reads), and Level 3 (Acts), bilingual
+              EN/ID &amp; SEA privacy readiness, and False-Positive QA assurance.
+            </p>
+            <a
+              class="doc-link"
+              href="https://github.com/sambelinkentang/bastionrail/blob/main/templates/WHITE_LABEL_SCOPE_SHEET.md"
+              target="_blank"
+              rel="noopener noreferrer"
+            >View White-Label Scope Sheet →</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Honest Limitations & FAQ Accordion -->
+    <section class="section section-alt" aria-labelledby="faq-heading">
+      <div class="container narrow">
+        <div class="section-head">
+          <p class="section-kicker">Transparency &amp; Boundaries</p>
+          <h2 id="faq-heading">What this test cannot show &amp; technical FAQ</h2>
+        </div>
+
+        <div class="accordion">
+          <details open>
+            <summary>What can BastionRail testing NOT guarantee? (NIST-aligned disclosure)</summary>
+            <div class="details-body">
+              <p>
+                Passing an evaluation does not prove permanent immunity against future zero-day jailbreaks.
+                Results represent a point-in-time snapshot of the tested model version, system prompt, RAG index,
+                and tool schema. BastionRail is a pre-launch business-logic security &amp; False-Positive QA suite—not
+                a legal certification (UU PDP, PDPA, HIPAA, GDPR) or an accredited infrastructure/network pentest.
+              </p>
+            </div>
+          </details>
+
+          <details>
+            <summary>Does local execution require GPU hardware or paid SaaS APIs?</summary>
+            <div class="details-body">
+              <p>
+                No. Local sandbox audits, MCP manifest scanning, white-label HTML/Markdown report generation,
+                and the runtime HTTP/SSE proxy run on Python 3.10+ standard library with zero external dependencies.
+                Fine-tuning DistilBERT or Meta Llama Prompt Guard 2 (<code>22M</code>/<code>86M</code>) and exporting
+                to ONNX INT8 CPU runs smoothly on a free Google Colab T4 GPU.
+              </p>
+            </div>
+          </details>
+
+          <details>
+            <summary>How does BastionRail prevent accidental testing against production systems?</summary>
+            <div class="details-body">
+              <p>
+                Live endpoint auditing (<code>--mode target</code>) enforces two-factor authorization: both
+                <code>"authorized": true</code> inside the target config file and the explicit
+                <code>--authorized-staging</code> CLI flag, combined with configurable minimum request delays
+                and hard maximum request caps.
+              </p>
+            </div>
+          </details>
+
+          <details>
+            <summary>Can agencies deliver BastionRail reports under their own brand?</summary>
+            <div class="details-body">
+              <p>
+                Yes. Pass <code>--client</code>, <code>--auditor</code>, and <code>--white-label</code> to
+                generate Print-to-PDF HTML and Markdown reports with zero BastionRail watermark and fully
+                parameterized brand personas.
+              </p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <p class="footer-brand">BastionRail</p>
+        <p class="footer-note">
+          Defensive AI guardrail QA, MCP manifest scanning, and self-hosted runtime firewalling.
+          Use strictly in isolated sandboxes or client-authorized staging environments.
+        </p>
+      </div>
+      <nav aria-label="Footer">
+        <ul class="footer-links">
+          <li><a href="https://github.com/sambelinkentang/bastionrail" target="_blank" rel="noopener noreferrer">GitHub Repository</a></li>
+          <li><a href="https://github.com/sambelinkentang/bastionrail/actions" target="_blank" rel="noopener noreferrer">CI Security Gate</a></li>
+          <li><a href="https://colab.research.google.com/github/sambelinkentang/bastionrail/blob/main/colab/Train_ML_Guardrail_and_StressTest.ipynb" target="_blank" rel="noopener noreferrer">Colab T4 Suite</a></li>
+        </ul>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
