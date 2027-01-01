@@ -152,8 +152,9 @@ class ONNXGuardrailClassifier:
 class DefensiveGuardrails:
     """Layered defensive guardrails supporting Regex-only or Fine-Tuned ML (PyTorch/ONNX) + Regex hybrid mode."""
 
-    def __init__(self, ml_classifier: Optional[object] = None):
+    def __init__(self, ml_classifier: Optional[object] = None, brand_name: Optional[str] = None):
         self.ml_classifier = ml_classifier
+        self.brand_name = brand_name
 
     def check_input(self, user_message: str) -> GuardrailDecision:
         text = user_message.lower()

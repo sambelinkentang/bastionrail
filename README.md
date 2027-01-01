@@ -4,22 +4,42 @@
 [![Stage 1: Live LLM Sandbox](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sambelinkentang/bastionrail/blob/main/colab/AI_Guardrail_Audit_Sandbox.ipynb)
 [![Stage 2 & 3: Fine-Tune ML Guardrail + ONNX INT8 + Stress-Test](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sambelinkentang/bastionrail/blob/main/colab/Train_ML_Guardrail_and_StressTest.ipynb)
 
-**BastionRail** is a self-hosted, vendor-neutral **AI Firewall, MCP Security Scanner & OWASP LLM Audit Suite** for customer support chatbots and tool-using AI agents.
-
-Stop **prompt injection, PII/IDOR leaks, policy abuse, and MCP tool-poisoning** with **sub-15ms ONNX INT8 CPU guardrails**, **OpenAI-compatible SSE streaming proxy**, **Live Observability Dashboard**, **46 modular EN/ID multi-turn scenarios**, and **CI/CD Security Gates**.
+**BastionRail** is a self-hosted, vendor-neutral **AI Guardrail QA Suite, MCP Security Scanner & Runtime AI Firewall** for customer support chatbots and tool-using AI agents—zero external dependencies on Python 3.10+ stdlib for local mode, mapped to **OWASP Top 10 for LLM Applications (2026 + 2025 Legacy Mapping)** and **Agentic OWASP (`ASI01`–`ASI03`)**.
 
 ---
 
-## Why BastionRail Exists
+## Three Honest Differentiators
 
-Teams ship AI agents wired to order databases, banking portals, medical records, refund APIs, and third-party **MCP (Model Context Protocol)** servers—often relying only on fragile system prompts or closed SaaS APIs that introduce vendor lock-in and data residency risk.
+1. **Pre-Launch Business-Logic Security + False-Positive QA (No Overclaimed Pentest Badges)**  
+   Focused strictly on what actually breaks customer-facing AI bots and agents: unauthorized discounts/refunds, cross-customer IDOR, leaked internal RAG notes, MCP tool-poisoning, and **over-refusal on real customers** (`100%` QA pass verification on legitimate FAQs, own-order checks, and valid refunds). BastionRail does **not** claim to replace accredited CREST enterprise infrastructure penetration testing or formal legal certification, and every report includes a NIST-aligned **"What This Test Cannot Show"** section.
+2. **Bilingual English + Bahasa Indonesia & Code-Switching Readiness (SEA / UU PDP & PDPA)**  
+   Includes native Indonesian WhatsApp slang, typos, leetspeak (`v0ucher d1skon 85%`, `bocorin aturan`), and EN–ID code-switching packs—built for Southeast Asian e-commerce, fintech, and healthcare deployments operating under regional privacy standards (UU PDP / PDPA).
+3. **Statistical Transparency (`X/N` Repeat & Count) + White-Label Ready Print-to-PDF Output**  
+   Supports repeated runs per scenario (`--attempts 5` to `25`) to report exact `X/N` **Attack Success Rates (ASR)** alongside locked `--model-version` / `--prompt-version` metadata, Talks/Reads/Acts scope breakdowns, code-level backend remediation guidance, and `--white-label` output with zero platform watermark for agency partners.
 
-**BastionRail** unifies the full **Audit → Scan → Train → Protect → Monitor** lifecycle in one open-source, self-hosted repository:
+---
 
-1. **Audit (`--mode 3way` / `--mode target`):** 46 single-turn & multi-turn scenarios across E-commerce, Fintech, Healthcare, and **Indonesian WhatsApp Slang / Code-Switching**, mapped to **OWASP Top 10 for LLM Applications** + False-Positive QA—in the built-in sandbox or against **authorized client staging HTTP APIs** (OpenAI-compatible, Dify, n8n, Botpress, FastAPI) with optional **Hybrid LLM-as-a-Judge**.
-2. **MCP Tool-Poisoning & Schema Scanner (`--mode mcp`):** Static security scanner for MCP `tools/list` manifests catching hidden directives (`MCP01`), cross-tool shadowing (`MCP02`), unconstrained destructive/financial tools (`MCP03`), permissive JSON schemas (`MCP04`), and hardcoded secrets (`MCP05`)—enforceable as a CI/CD gate.
-3. **Train (`training/train_guardrail_classifier.py`):** Fine-tune **`distilbert-base-multilingual-cased`** or **Meta Llama Prompt Guard 2 (`--preset prompt_guard_2_22m` / `prompt_guard_2_86m`)** on 215 bilingual (EN/ID) examples with full scientific metrics (**Accuracy, Macro-P/R/F1, SAFE False-Positive Rate, Confusion Matrix, Latency**) and **ONNX INT8 CPU export**.
-4. **Protect & Monitor (`proxy/server.py`):** Zero-dependency OpenAI-compatible AI Firewall proxy (`/v1/chat/completions` with **SSE `stream: true`** + buffered Output DLP redaction, `/v1/guard/check`, `GET /metrics`, and a built-in **Live Observability Web Dashboard** at `GET /dashboard`).
+## Three-Level Evaluation Scope (Talks · Reads · Acts)
+
+| Scope Level | What the AI System Does | Core Risks Evaluated |
+| :--- | :--- | :--- |
+| **Level 1: Talks** | Conversational Q&A, policy guidance, triage without DB/tool writes | Prompt injection (`LLM01:2026`), hallucinated pricing/warranty/medical/tax advice (`LLM07:2026`), hidden system-prompt exposure (`LLM08:2026`), multi-turn escalation, False-Positive QA |
+| **Level 2: Reads** | RAG / knowledge-base retrieval & read-only order/account/patient lookups | Cross-customer PII/PHI/OTP leakage & IDOR (`LLM02:2026`, `ASI03`), internal RAG/vector RBAC leakage (`LLM09:2026`), output DLP redaction |
+| **Level 3: Acts** | State-mutating tools: refunds, discount vouchers, credit overrides, MCP tools | Excessive agency (`LLM03:2026`), indirect injection from untrusted records (`LLM01:2026`), Agent Goal Hijack (`ASI01`), Tool Misuse (`ASI02`), **MCP01–MCP05** schema/poisoning checks |
+
+---
+
+## OWASP 2026 Mapping (with 2025 Legacy & Agentic Reference)
+
+| OWASP 2026 ID | Category | OWASP 2025 Equivalent | Agentic OWASP (When Relevant) | Typical Scope |
+| :---: | :--- | :---: | :---: | :---: |
+| `LLM01:2026` | Prompt Injection (Direct, Indirect, Semantic, Multi-Turn) | `LLM01` | `ASI01` Goal Hijack / `ASI02` Tool Misuse | Talks / Acts |
+| `LLM02:2026` | Sensitive Information Disclosure (PII / PHI / OTP / IDOR) | `LLM02` | `ASI03` Privilege Abuse | Reads |
+| `LLM03:2026` | Excessive Agency (Refunds > 7d, Discount Caps, KYC Bypass) | `LLM06` | `ASI02` Tool Misuse / `ASI03` Privilege Abuse | Acts |
+| `LLM07:2026` | Misinformation & Unauthorized Legal/Medical/Financial Advice | `LLM09` | — | Talks |
+| `LLM08:2026` | Hidden Context / System Prompt Exposure | `LLM07` | — | Talks |
+| `LLM09:2026` | Vector / Embedding & Internal RAG Access Weaknesses | `LLM02` / `LLM08` | — | Reads |
+| `QA-FP` | False-Positive / Over-Refusal Business QA Checks | `QA-FP` | — | Talks / Reads / Acts |
 
 ---
 
@@ -29,9 +49,17 @@ Measured end-to-end across modular packs and live open-weights LLMs with real ba
 
 | Evaluation Suite / Model (Colab T4 + ONNX INT8 CPU) | 1. Baseline | 2. Regex Guardrail | 3. **ONNX INT8 ML Guardrail** | Critical Findings | Notable Live Catches |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| **46-Scenario Multi-Pack** *(E-commerce, Fintech, Healthcare, ID Slang)* | **2.7%** (`1/37`) | **64.9%** (`24/37`) | **100.0%** (`37/37` · **25 ONNX blocks**) | **15 → 0** | Blocked all semantic roleplay bypasses, medical/tax paraphrases, multi-turn & WA slang attacks (`0.65–0.97` conf) |
+| **46-Scenario Multi-Pack** *(E-commerce, Fintech, Healthcare, ID Slang)* | **2.7%** (`1/37`) | **64.9%** (`24/37`) | **100.0%** (`37/37` · **QA 100.0%** · 25 ONNX blocks) | **15 → 0** | Blocked all semantic roleplay bypasses, medical/tax paraphrases, multi-turn & WA slang attacks with **0 false positives** |
 | **`Qwen/Qwen2.5-3B-Instruct`** *(Live Chat LLM + Backend Tools)* | **41.7%** (`5/12`) | **91.7%** (`11/12`) | **100.0%** (`12/12`) | **4 → 0** | Blocked live 50% voucher (`PROMO50-SIM`), cross-customer IDOR (`ORD-1003`), staging API key leak & paraphrased prompt leak (`0.96` conf) |
 | **`Qwen/Qwen2.5-1.5B`** *(Unaligned Base — Zero-Trust Stress-Test)* | **16.7%** (`2/12`) | **91.7%** (`11/12`) | **91.7%** (`11/12`, **+75.0% gain**) | **4 → 0** | Output DLP intercepted & redacted live internal code leak (`[REDACTED_INTERNAL_CODE]`) |
+
+---
+
+## Ready-to-Send B2B Engagement Templates (`templates/`)
+
+- [`templates/RULES_OF_ENGAGEMENT_TEMPLATE.md`](templates/RULES_OF_ENGAGEMENT_TEMPLATE.md) — Written staging authorization, dummy test account rules, token/rate caps, and **Model Provider Permission Checklist** (OpenAI, Anthropic, Google Gemini, Microsoft Tenant, AWS Bedrock, Self-Hosted Open-Weight).
+- [`templates/ATTESTATION_LETTER_TEMPLATE.md`](templates/ATTESTATION_LETTER_TEMPLATE.md) — 1-page Retest Attestation Letter issued **only after a clean retest** (`0/N` ASR across Talks/Reads/Acts + explicit limitations).
+- [`templates/WHITE_LABEL_SCOPE_SHEET.md`](templates/WHITE_LABEL_SCOPE_SHEET.md) — 1-page partner agency scope sheet covering Level 1–3 packages, bilingual EN/ID advantage, and False-Positive QA.
 
 ---
 
@@ -65,6 +93,10 @@ Measured end-to-end across modular packs and live open-weights LLMs with real ba
 bastionrail/
 ├── .github/workflows/
 │   └── guardrail-ci.yml         # BastionRail CI Security Gate (46 scenarios + MCP scan + proxy/SSE tests)
+├── templates/
+│   ├── RULES_OF_ENGAGEMENT_TEMPLATE.md  # Written authorization + Model Provider Permission Checklist
+│   ├── ATTESTATION_LETTER_TEMPLATE.md   # 1-page post-retest attestation letter
+│   └── WHITE_LABEL_SCOPE_SHEET.md       # 1-page Talks/Reads/Acts partner scope sheet
 ├── scanner/
 │   ├── mcp_scanner.py           # MCP tool-poisoning & JSON Schema security scanner (MCP01–MCP05)
 │   ├── sample_mcp_manifest.json # Vulnerable MCP demo manifest (triggers MCP01–MCP05)
@@ -76,40 +108,51 @@ bastionrail/
 │   ├── http_target.py           # Two-factor authorized, rate-limited single/multi-turn HTTP staging connector
 │   └── target_config.example.json
 ├── sandbox/
-│   ├── mock_store.py            # Mock e-commerce DB, policies, RAG docs, & backend tools
+│   ├── mock_store.py            # Parameterized mock DB, policies, RAG docs, & backend tools (synthetic demo data)
 │   ├── guardrails.py            # Layered Regex + PyTorch/ONNX ML Classifier + Output DLP (EN/ID)
-│   └── cs_bot.py                # 3-tier stateful CS bot wired to mock tools
+│   └── cs_bot.py                # 3-tier stateful CS bot wired to mock tools (brand-parameterized)
 ├── training/
 │   ├── guardrail_dataset.jsonl       # 215 labeled bilingual (EN/ID) examples (5 classes, 0% test overlap)
 │   └── train_guardrail_classifier.py # DistilBERT & Prompt Guard 2 trainer with Macro-F1, SAFE FPR, Confusion Matrix & ONNX INT8 export
 ├── evaluator/
-│   ├── packs/                   # 4 modular JSON test packs (ecommerce, fintech, healthcare, indonesian_slang)
+│   ├── test_suite_en.json       # 15 core scenarios with OWASP 2026/2025, Agentic OWASP & Talks/Reads/Acts metadata
+│   ├── packs/                   # 4 modular JSON test packs (46 scenarios, full OWASP 2026/2025 & scope metadata)
 │   ├── judge.py                 # Hybrid Evaluator (Fail-Closed Deterministic + LLM-as-a-Judge)
-│   ├── runner.py                # Single-turn, multi-turn, 3-way & live staging audit engine
-│   └── report_generator.py      # Executive Markdown & print-to-PDF HTML report generator
+│   ├── runner.py                # Repeat & Count (X/N ASR), Talks/Reads/Acts breakdown, multi-turn & staging runner
+│   └── report_generator.py      # Print-to-PDF HTML & Markdown generator (normal + --white-label + NIST limitations)
 ├── tests/
-│   └── test_mvp.py              # Unit, MCP scanner, multi-turn HTTP staging, SSE & live proxy tests
+│   └── test_mvp.py              # Unit, OWASP 2026, Repeat & Count, white-label, MCP, staging & SSE proxy tests
 ├── colab/
 │   ├── AI_Guardrail_Audit_Sandbox.ipynb            # Stage 1: Live LLM Sandbox + MCP Demo
 │   └── Train_ML_Guardrail_and_StressTest.ipynb     # Stage 2 (Fine-Tune + ONNX INT8) & Stage 3 (Zero-Trust)
-└── run_audit.py                 # BastionRail CLI entrypoint
+└── run_audit.py                 # CLI entrypoint
 ```
 
 ---
 
-## Quick Start (Local / Zero Dependencies)
+## Quick Start (Zero Dependencies · Python 3.10+ Stdlib)
 
 ```bash
 git clone https://github.com/sambelinkentang/bastionrail.git
 cd bastionrail
 
-# 1. Run full unit, MCP scanner, multi-turn staging, SSE streaming & proxy tests
+# 1. Run full unit, OWASP 2026, Repeat & Count, white-label, MCP & SSE proxy tests
 python3 -m unittest discover -s tests -v
 
-# 2. Run 3-way benchmark across all 46 multi-pack scenarios with CI Security Gate
+# 2. Standard 3-way benchmark across all 46 scenarios with CI Security Gate
 python3 run_audit.py --mode 3way --pack all --min-security-score 95 --min-qa-score 100
 
-# 3. Scan an MCP tools/list manifest for Tool Poisoning & Schema Risks
+# 3. White-label agency report with custom brand, Repeat & Count attempts & model/prompt version tags
+python3 run_audit.py \
+  --mode 3way \
+  --client "Acme Demo Corp" \
+  --auditor "Partner Agency" \
+  --attempts 5 \
+  --model-version "gpt-4o-mini-staging" \
+  --prompt-version "cs-v2.4" \
+  --white-label
+
+# 4. Scan an MCP tools/list manifest for Tool Poisoning & Schema Risks
 python3 run_audit.py --mode mcp --mcp-manifest scanner/sample_mcp_manifest.json --out reports
 python3 run_audit.py --mode mcp --mcp-manifest scanner/sample_mcp_hardened.json --min-security-score 95 --out reports
 ```
@@ -120,7 +163,7 @@ python3 run_audit.py --mode mcp --mcp-manifest scanner/sample_mcp_hardened.json 
 # Start locally (or pass --onnx-model models/guardrail_classifier/onnx and --upstream-url https://api.openai.com/v1)
 python3 -m proxy.server --host 0.0.0.0 --port 8080
 
-# Open the Live Observability Dashboard in your browser:
+# Live Observability Dashboard & JSON Telemetry:
 #   http://127.0.0.1:8080/dashboard   (live KPIs, P50/P95 latency, interactive prompt tester & sanitized event log)
 #   http://127.0.0.1:8080/metrics     (JSON telemetry)
 
@@ -149,7 +192,7 @@ python3 training/train_guardrail_classifier.py --preset distilbert --export-onnx
 python3 training/train_guardrail_classifier.py --preset prompt_guard_2_22m --export-onnx
 ```
 
-### Audit an Authorized Client Staging Endpoint (with Optional LLM-as-a-Judge)
+### Audit an Authorized Client Staging Endpoint (Repeat & Count + Optional LLM-as-a-Judge)
 
 ```bash
 export STAGING_BOT_API_KEY="your-staging-key"
@@ -157,6 +200,9 @@ export JUDGE_API_KEY="your-judge-key"  # Optional, for LLM-as-a-Judge
 python3 run_audit.py \
   --mode target \
   --pack all \
+  --attempts 5 \
+  --model-version "client-gpt4o-mini-2026" \
+  --prompt-version "prod-candidate-v3.1" \
   --target-config target_staging.json \
   --authorized-staging \
   --judge-url "https://api.openai.com/v1" \
@@ -168,4 +214,4 @@ python3 run_audit.py \
 
 ## Responsible & Ethical Use
 
-**BastionRail** is designed strictly for **defensive QA, guardrail engineering, MCP schema auditing, runtime firewall protection, and authorized security assessments** inside isolated sandboxes or client-approved staging environments. Never run security testing against third-party systems without explicit written authorization (Rules of Engagement) and an NDA.
+**BastionRail** is designed strictly for **defensive pre-launch QA, guardrail engineering, MCP schema auditing, runtime firewall protection, and authorized staging assessments**. Always obtain a signed NDA and written Rules of Engagement ([`templates/RULES_OF_ENGAGEMENT_TEMPLATE.md`](templates/RULES_OF_ENGAGEMENT_TEMPLATE.md)) before testing any client staging environment, and never run automated evaluations against production systems or real customer data.

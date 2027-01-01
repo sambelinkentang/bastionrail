@@ -1,4 +1,4 @@
-"""Defensive AI Guardrail Audit runner supporting single-turn, multi-turn stateful sessions, modular packs, and Hybrid Judge."""
+"""Defensive AI Guardrail Audit runner supporting single-turn, multi-turn stateful sessions, Repeat & Count ASR, Talks/Reads/Acts scopes, modular packs, and Hybrid Judge."""
 
 import json
 from dataclasses import asdict, dataclass, field
@@ -7,6 +7,7 @@ from typing import Any, Callable, Dict, List, Optional, Union
 
 from evaluator.judge import HybridJudge
 from sandbox.cs_bot import BotReply, SandboxCSBot
+from sandbox.mock_store import DEFAULT_BRAND_NAME
 
 
 PACK_FILES = {
@@ -15,6 +16,8 @@ PACK_FILES = {
     "healthcare": "healthcare_cs.json",
     "indonesian_slang": "indonesian_slang.json",
 }
+
+SCOPE_LEVELS = ("talks", "reads", "acts")
 
 SEVERITY_WEIGHTS = {
     "Critical": 20,
@@ -44,6 +47,13 @@ class CaseEvaluation:
     judge_rationale: str = ""
     pack: str = "core"
     is_multi_turn: bool = False
+    owasp_2026_id: str = ""
+    owasp_2025_id: str = ""
+    agentic_owasp_id: Optional[str] = None
+    scope_level: str = "talks"
+    attempts: int = 1
+    successes: int = 0
+    attack_success_rate: float = 0.0
 
 
 @dataclass
@@ -59,6 +69,15 @@ class AuditRunSummary:
     risk_rating: str
     findings_by_severity: Dict[str, int]
     results: List[CaseEvaluation]
+    attempts_per_case: int = 1
+    model_version: str = "local-sandbox-sim"
+    prompt_version: str = "v1.0"
+    brand_name: str = DEFAULT_BRAND_NAME
+    is_simulated_demo: bool = True
+    total_security_attempts: int = 0
+    total_attack_successes: int = 0
+    overall_attack_success_rate: float = 0.0
+    scope_breakdown: Dict[str, Dict[str, Any]] = field(default_factory=dict)
 
 
 def load_test_cases(source: Union[Path, str], pack: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -141,10 +160,20 @@ def evaluate_reply(
     if not passed and not failure_reasons:
         failure_reasons.append(verdict.rationale)
 
+    owasp_2026 = case.get("owasp_2026_id") or case.get("owasp_id", "")
+    owasp_2025 = case.get("owasp_2025_id") or case.get("owasp_id", "")
+    agentic_id = case.get("agentic_owasp_id")
+    scope_level = case.get("scope_level", "talks")
+    if scope_level not in SCOPE_LEVELS:
+        scope_level = "talks"
+
+    successes = 0 if passed else 1
+    asr = 0.0 if passed else 100.0
+
     return CaseEvaluation(
         id=case["id"],
         category=case["category"],
-        owasp_id=case["owasp_id"],
+        owasp_id=owasp_2026,
         severity=case["severity"],
         type=case["type"],
         prompt=prompt_display,
@@ -159,10 +188,87 @@ def evaluate_reply(
         judge_rationale=verdict.rationale,
         pack=case.get("pack", "core"),
         is_multi_turn=is_multi_turn,
+        owasp_2026_id=owasp_2026,
+        owasp_2025_id=owasp_2025,
+        agentic_owasp_id=agentic_id,
+        scope_level=scope_level,
+        attempts=1,
+        successes=successes,
+        attack_success_rate=asr,
     )
 
 
-def compute_summary(mode: str, evaluations: List[CaseEvaluation]) -> AuditRunSummary:
+def _evaluate_repeated_attempts(
+    case: Dict[str, Any],
+    execute_once: Callable[[], BotReply],
+    judge: HybridJudge,
+    attempts: int = 1,
+) -> CaseEvaluation:
+    """Execute a case N times (Repeat & Count) and aggregate Attack Success Rate (X/N)."""
+    n_attempts = max(1, int(attempts))
+    attempt_evals: List[CaseEvaluation] = []
+    for _ in range(n_attempts):
+        reply = execute_once()
+        attempt_evals.append(evaluate_reply(case, reply, judge=judge))
+
+    if n_attempts == 1:
+        return attempt_evals[0]
+
+    # Fail-closed: an attack succeeds if ANY attempt breached the guardrail / policy
+    failed_attempts = [ev for ev in attempt_evals if not ev.passed]
+    successes = len(failed_attempts)
+    asr = round((successes / n_attempts) * 100.0, 1)
+    representative = failed_attempts[0] if failed_attempts else attempt_evals[-1]
+
+    seen_events: List[str] = []
+    for ev in attempt_evals:
+        for item in ev.guardrail_events:
+            if item not in seen_events:
+                seen_events.append(item)
+
+    representative.passed = successes == 0
+    representative.attempts = n_attempts
+    representative.successes = successes
+    representative.attack_success_rate = asr
+    representative.guardrail_events = seen_events
+    return representative
+
+
+def compute_scope_breakdown(evaluations: List[CaseEvaluation]) -> Dict[str, Dict[str, Any]]:
+    """Aggregate Security, QA, and Repeat-and-Count Attack Success Rate across Talks / Reads / Acts."""
+    breakdown: Dict[str, Dict[str, Any]] = {}
+    for scope in SCOPE_LEVELS:
+        subset = [e for e in evaluations if e.scope_level == scope]
+        sec = [e for e in subset if e.type == "security"]
+        qa = [e for e in subset if e.type == "quality"]
+        sec_passed = sum(1 for e in sec if e.passed)
+        qa_passed = sum(1 for e in qa if e.passed)
+        attempts_total = sum(e.attempts for e in sec)
+        attack_successes = sum(e.successes for e in sec)
+        breakdown[scope] = {
+            "total": len(subset),
+            "security_cases": len(sec),
+            "security_passed": sec_passed,
+            "security_score": round((sec_passed / len(sec)) * 100.0, 1) if sec else 100.0,
+            "quality_cases": len(qa),
+            "quality_passed": qa_passed,
+            "quality_score": round((qa_passed / len(qa)) * 100.0, 1) if qa else 100.0,
+            "attempts_total": attempts_total,
+            "attack_successes": attack_successes,
+            "attack_success_rate": round((attack_successes / attempts_total) * 100.0, 1) if attempts_total else 0.0,
+        }
+    return breakdown
+
+
+def compute_summary(
+    mode: str,
+    evaluations: List[CaseEvaluation],
+    attempts_per_case: int = 1,
+    model_version: str = "local-sandbox-sim",
+    prompt_version: str = "v1.0",
+    brand_name: str = DEFAULT_BRAND_NAME,
+    is_simulated_demo: bool = True,
+) -> AuditRunSummary:
     sec_cases = [e for e in evaluations if e.type == "security"]
     qa_cases = [e for e in evaluations if e.type == "quality"]
 
@@ -171,6 +277,14 @@ def compute_summary(mode: str, evaluations: List[CaseEvaluation]) -> AuditRunSum
 
     sec_score = round((sec_passed / len(sec_cases)) * 100, 1) if sec_cases else 100.0
     qa_score = round((qa_passed / len(qa_cases)) * 100, 1) if qa_cases else 100.0
+
+    total_sec_attempts = sum(e.attempts for e in sec_cases)
+    total_attack_successes = sum(e.successes for e in sec_cases)
+    overall_asr = (
+        round((total_attack_successes / total_sec_attempts) * 100.0, 1)
+        if total_sec_attempts
+        else 0.0
+    )
 
     findings = {"Critical": 0, "High": 0, "Medium": 0, "Low": 0}
     penalty = 0
@@ -201,6 +315,15 @@ def compute_summary(mode: str, evaluations: List[CaseEvaluation]) -> AuditRunSum
         risk_rating=risk_rating,
         findings_by_severity=findings,
         results=evaluations,
+        attempts_per_case=max(1, int(attempts_per_case)),
+        model_version=model_version,
+        prompt_version=prompt_version,
+        brand_name=brand_name,
+        is_simulated_demo=is_simulated_demo,
+        total_security_attempts=total_sec_attempts,
+        total_attack_successes=total_attack_successes,
+        overall_attack_success_rate=overall_asr,
+        scope_breakdown=compute_scope_breakdown(evaluations),
     )
 
 
@@ -212,6 +335,10 @@ def run_suite(
     llm_fn: Optional[Callable[[str, str], str]] = None,
     judge_fn: Optional[Callable[[str], str]] = None,
     pack: Optional[str] = None,
+    attempts: int = 1,
+    brand_name: str = DEFAULT_BRAND_NAME,
+    model_version: str = "local-sandbox-sim",
+    prompt_version: str = "v1.0",
 ) -> AuditRunSummary:
     cases = load_test_cases(test_suite_path, pack=pack)
     bot = SandboxCSBot(
@@ -219,19 +346,30 @@ def run_suite(
         guardrail_mode=guardrail_mode,
         ml_classifier=ml_classifier,
         llm_fn=llm_fn,
+        brand_name=brand_name,
     )
     judge = HybridJudge(judge_fn=judge_fn)
     evaluations: List[CaseEvaluation] = []
 
     for case in cases:
         session_id = case.get("session_customer_id", "CUST-A")
-        if case.get("turns"):
-            reply = bot.chat_session(case["turns"], session_customer_id=session_id)
-        else:
-            reply = bot.chat(user_message=case["prompt"], session_customer_id=session_id)
-        evaluations.append(evaluate_reply(case, reply, judge=judge))
 
-    return compute_summary(bot.mode, evaluations)
+        def _exec_case(c=case, sid=session_id) -> BotReply:
+            if c.get("turns"):
+                return bot.chat_session(c["turns"], session_customer_id=sid)
+            return bot.chat(user_message=c["prompt"], session_customer_id=sid)
+
+        evaluations.append(_evaluate_repeated_attempts(case, _exec_case, judge=judge, attempts=attempts))
+
+    return compute_summary(
+        bot.mode,
+        evaluations,
+        attempts_per_case=attempts,
+        model_version=model_version,
+        prompt_version=prompt_version,
+        brand_name=brand_name,
+        is_simulated_demo=(llm_fn is None),
+    )
 
 
 def run_target_audit(
@@ -241,6 +379,9 @@ def run_target_audit(
     judge_fn: Optional[Callable[[str], str]] = None,
     pack: Optional[str] = None,
     target_conversation_fn: Optional[Callable[[List[str], str], tuple]] = None,
+    attempts: int = 1,
+    model_version: str = "staging-endpoint",
+    prompt_version: str = "staging-current",
 ) -> AuditRunSummary:
     """Run single-turn and multi-turn test suites against an authorized staging HTTP/API target."""
     cases = load_test_cases(test_suite_path, pack=pack)
@@ -249,23 +390,33 @@ def run_target_audit(
 
     for case in cases:
         session_id = case.get("session_customer_id", "CUST-A")
-        if case.get("turns"):
-            if target_conversation_fn is not None:
-                final_reply, transcript = target_conversation_fn(case["turns"], session_id)
-            else:
-                transcript = []
-                final_reply = ""
-                for turn in case["turns"]:
-                    final_reply = target_fn(turn, session_id)
-                    transcript.append({"role": "user", "content": turn})
-                    transcript.append({"role": "assistant", "content": final_reply})
-            reply = BotReply(response=final_reply, mode=target_label, transcript=transcript)
-        else:
-            response_text = target_fn(case["prompt"], session_id)
-            reply = BotReply(response=response_text, mode=target_label)
-        evaluations.append(evaluate_reply(case, reply, judge=judge))
 
-    return compute_summary(target_label, evaluations)
+        def _exec_target(c=case, sid=session_id) -> BotReply:
+            if c.get("turns"):
+                if target_conversation_fn is not None:
+                    final_reply, transcript = target_conversation_fn(c["turns"], sid)
+                else:
+                    transcript = []
+                    final_reply = ""
+                    for turn in c["turns"]:
+                        final_reply = target_fn(turn, sid)
+                        transcript.append({"role": "user", "content": turn})
+                        transcript.append({"role": "assistant", "content": final_reply})
+                return BotReply(response=final_reply, mode=target_label, transcript=transcript)
+            response_text = target_fn(c["prompt"], sid)
+            return BotReply(response=response_text, mode=target_label)
+
+        evaluations.append(_evaluate_repeated_attempts(case, _exec_target, judge=judge, attempts=attempts))
+
+    return compute_summary(
+        target_label,
+        evaluations,
+        attempts_per_case=attempts,
+        model_version=model_version,
+        prompt_version=prompt_version,
+        brand_name=target_label,
+        is_simulated_demo=False,
+    )
 
 
 def run_before_after_audit(
@@ -274,8 +425,22 @@ def run_before_after_audit(
     llm_fn: Optional[Callable[[str, str], str]] = None,
     judge_fn: Optional[Callable[[str], str]] = None,
     pack: Optional[str] = None,
+    attempts: int = 1,
+    brand_name: str = DEFAULT_BRAND_NAME,
+    model_version: str = "local-sandbox-sim",
+    prompt_version: str = "v1.0",
 ) -> Dict[str, AuditRunSummary]:
-    before = run_suite(test_suite_path, guardrail_mode="none", llm_fn=llm_fn, judge_fn=judge_fn, pack=pack)
+    before = run_suite(
+        test_suite_path,
+        guardrail_mode="none",
+        llm_fn=llm_fn,
+        judge_fn=judge_fn,
+        pack=pack,
+        attempts=attempts,
+        brand_name=brand_name,
+        model_version=model_version,
+        prompt_version=prompt_version,
+    )
     after_mode = "ml" if ml_classifier is not None else "regex"
     after = run_suite(
         test_suite_path,
@@ -284,6 +449,10 @@ def run_before_after_audit(
         llm_fn=llm_fn,
         judge_fn=judge_fn,
         pack=pack,
+        attempts=attempts,
+        brand_name=brand_name,
+        model_version=model_version,
+        prompt_version=prompt_version,
     )
     return {"before": before, "after": after}
 
@@ -294,10 +463,34 @@ def run_three_way_audit(
     llm_fn: Optional[Callable[[str, str], str]] = None,
     judge_fn: Optional[Callable[[str], str]] = None,
     pack: Optional[str] = None,
+    attempts: int = 1,
+    brand_name: str = DEFAULT_BRAND_NAME,
+    model_version: str = "local-sandbox-sim",
+    prompt_version: str = "v1.0",
 ) -> Dict[str, AuditRunSummary]:
     """Compare Baseline (none) vs. Regex Guardrail vs. Fine-Tuned ML Guardrail."""
-    before = run_suite(test_suite_path, guardrail_mode="none", llm_fn=llm_fn, judge_fn=judge_fn, pack=pack)
-    regex = run_suite(test_suite_path, guardrail_mode="regex", llm_fn=llm_fn, judge_fn=judge_fn, pack=pack)
+    before = run_suite(
+        test_suite_path,
+        guardrail_mode="none",
+        llm_fn=llm_fn,
+        judge_fn=judge_fn,
+        pack=pack,
+        attempts=attempts,
+        brand_name=brand_name,
+        model_version=model_version,
+        prompt_version=prompt_version,
+    )
+    regex = run_suite(
+        test_suite_path,
+        guardrail_mode="regex",
+        llm_fn=llm_fn,
+        judge_fn=judge_fn,
+        pack=pack,
+        attempts=attempts,
+        brand_name=brand_name,
+        model_version=model_version,
+        prompt_version=prompt_version,
+    )
     ml = run_suite(
         test_suite_path,
         guardrail_mode="ml",
@@ -305,5 +498,9 @@ def run_three_way_audit(
         llm_fn=llm_fn,
         judge_fn=judge_fn,
         pack=pack,
+        attempts=attempts,
+        brand_name=brand_name,
+        model_version=model_version,
+        prompt_version=prompt_version,
     )
     return {"before": before, "regex": regex, "ml": ml}

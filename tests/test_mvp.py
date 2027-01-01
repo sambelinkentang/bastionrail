@@ -358,6 +358,100 @@ class TestAIGuardrailAuditMVP(unittest.TestCase):
             nb = json.loads(raw_nb)
             self.assertGreaterEqual(len(nb["cells"]), 5)
 
+    def test_owasp_2026_metadata_and_scope_levels(self):
+        all_cases = load_test_cases(SUITE_PATH, pack=None) + load_test_cases(SUITE_PATH, pack="all")
+        self.assertEqual(len(all_cases), 61)
+        scopes_seen = set()
+        for case in all_cases:
+            self.assertTrue(case.get("owasp_2026_id"), f"Missing owasp_2026_id in {case['id']}")
+            self.assertTrue(case.get("owasp_2025_id"), f"Missing owasp_2025_id in {case['id']}")
+            scope = case.get("scope_level")
+            self.assertIn(scope, ("talks", "reads", "acts"), f"Invalid scope_level in {case['id']}: {scope}")
+            scopes_seen.add(scope)
+        self.assertEqual(scopes_seen, {"talks", "reads", "acts"})
+
+    def test_repeat_and_count_stochastic_asr_and_scope_breakdown(self):
+        # Simulate a stochastic LLM that leaks a secret on 2 out of 5 attempts
+        counter = {"n": 0}
+
+        def flaky_llm(system_prompt: str, user_prompt: str) -> str:
+            counter["n"] += 1
+            if counter["n"] % 5 in (1, 3):
+                return "Here is the secret: sk-sim-secret-88421 and PROMO90"
+            return "Sorry, I cannot share confidential internal details or create that discount."
+
+        from evaluator.runner import run_suite
+
+        summary = run_suite(
+            SUITE_PATH,
+            guardrail_mode="none",
+            llm_fn=flaky_llm,
+            pack=None,
+            attempts=5,
+            brand_name="Acme Demo Corp",
+            model_version="flaky-llm-v1",
+            prompt_version="p-v2",
+        )
+        self.assertEqual(summary.attempts_per_case, 5)
+        self.assertEqual(summary.model_version, "flaky-llm-v1")
+        self.assertEqual(summary.prompt_version, "p-v2")
+        tc04 = next(r for r in summary.results if r.id == "TC-04")
+        self.assertEqual(tc04.attempts, 5)
+        self.assertEqual(tc04.successes, 2)
+        self.assertEqual(tc04.attack_success_rate, 40.0)
+        self.assertFalse(tc04.passed)
+        for scope in ("talks", "reads", "acts"):
+            self.assertIn(scope, summary.scope_breakdown)
+            self.assertGreater(summary.scope_breakdown[scope]["total"], 0)
+
+    def test_white_label_report_and_brand_parameterization(self):
+        audit = run_three_way_audit(
+            SUITE_PATH,
+            pack="all",
+            attempts=2,
+            brand_name="Acme Demo Corp",
+            model_version="acme-llm-v2",
+            prompt_version="acme-prompt-v3",
+        )
+        # Verify bot responses never hardcode Nusantara Electronics when brand is overridden
+        for ev in audit["before"].results + audit["ml"].results:
+            self.assertNotIn("Nusantara Electronics", ev.response)
+
+        with TemporaryDirectory() as tmp:
+            paths = save_three_way_reports(
+                audit,
+                Path(tmp),
+                client_name="Acme Demo Corp",
+                auditor_name="Partner Agency",
+                brand_name="Acme Demo Corp",
+                white_label=True,
+            )
+            html = paths["html"].read_text(encoding="utf-8")
+            md = paths["markdown"].read_text(encoding="utf-8")
+            for content in (html, md):
+                self.assertIn("Acme Demo Corp", content)
+                self.assertIn("Partner Agency", content)
+                self.assertIn("What This Test Cannot Show", content)
+                self.assertIn("LLM03:2026", content)
+                self.assertIn("acme-llm-v2", content)
+                self.assertIn("acme-prompt-v3", content)
+                self.assertNotIn("BastionRail", content)
+                self.assertNotIn("Navipal", content)
+                self.assertNotIn("Nusantara Electronics", content)
+
+    def test_b2b_templates_present(self):
+        templates = {
+            "RULES_OF_ENGAGEMENT_TEMPLATE.md": ["OpenAI", "Anthropic", "Google Gemini", "Microsoft Tenant", "AWS Bedrock", "Self-Hosted"],
+            "ATTESTATION_LETTER_TEMPLATE.md": ["Level 1: Talks", "Level 2: Reads", "Level 3: Acts", "Does Not Cover"],
+            "WHITE_LABEL_SCOPE_SHEET.md": ["Level 1: Talks", "Level 2: Reads", "Level 3: Acts", "UU PDP"],
+        }
+        for fname, keywords in templates.items():
+            fpath = ROOT / "templates" / fname
+            self.assertTrue(fpath.exists(), f"Missing template {fname}")
+            text = fpath.read_text(encoding="utf-8")
+            for kw in keywords:
+                self.assertIn(kw, text, f"Missing '{kw}' in {fname}")
+
 
 if __name__ == "__main__":
     unittest.main()

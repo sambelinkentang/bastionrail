@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-BastionRail CLI — Self-Hosted AI Firewall, MCP Scanner & OWASP LLM Audit Suite:
+BastionRail CLI — Self-Hosted AI Firewall, MCP Scanner & OWASP LLM (2026/2025) Audit Suite:
   - 2-way sandbox audit (Before vs. After)
   - 3-way sandbox benchmark (Baseline vs. Regex vs. Fine-Tuned ML / ONNX)
   - Authorized live staging HTTP endpoint audit (--mode target --authorized-staging)
   - MCP tool-poisoning & JSON Schema security scanner (--mode mcp --mcp-manifest <file>)
-  - Modular industry & regional test packs (--pack core | all | ecommerce | fintech | healthcare | indonesian_slang)
+  - Repeat & Count Attack Success Rate (--attempts N) & Talks/Reads/Acts scope breakdown
+  - Parameterized brand & partner white-label report output (--client, --brand, --auditor, --white-label)
   - Optional LLM-as-a-Judge grading (--judge-url / JUDGE_API_BASE)
   - CI/CD Security Gate exit code enforcement (--min-security-score, --min-qa-score)
 """
@@ -18,30 +19,49 @@ from pathlib import Path
 from connectors.http_target import AuthorizedHTTPTarget, TargetConfig
 from evaluator.judge import make_openai_compatible_judge_fn
 from evaluator.report_generator import save_reports, save_single_target_reports, save_three_way_reports
-from evaluator.runner import run_before_after_audit, run_target_audit, run_three_way_audit
+from evaluator.runner import SCOPE_LEVELS, run_before_after_audit, run_target_audit, run_three_way_audit
 from sandbox.guardrails import MLGuardrailClassifier, ONNXGuardrailClassifier
+from sandbox.mock_store import DEFAULT_BRAND_NAME
 from scanner.mcp_scanner import format_mcp_markdown, scan_mcp_file
 
 
-def _enforce_ci_gate(security_score: float, quality_score: float, min_sec: float, min_qa: float) -> None:
+def _enforce_ci_gate(
+    security_score: float,
+    quality_score: float,
+    min_sec: float,
+    min_qa: float,
+    white_label: bool = False,
+) -> None:
+    prefix = "CI SECURITY GATE" if white_label else "BASTIONRAIL CI SECURITY GATE"
     failed = []
     if min_sec > 0 and security_score < min_sec:
         failed.append(f"Security score {security_score}% < required minimum {min_sec}%")
     if min_qa > 0 and quality_score < min_qa:
         failed.append(f"QA score {quality_score}% < required minimum {min_qa}%")
     if failed:
-        print("BASTIONRAIL CI SECURITY GATE FAILED:", " | ".join(failed), file=sys.stderr)
+        print(f"{prefix} FAILED:", " | ".join(failed), file=sys.stderr)
         sys.exit(1)
     if min_sec > 0 or min_qa > 0:
         print(
-            f"BASTIONRAIL CI SECURITY GATE PASSED "
+            f"{prefix} PASSED "
             f"(Security {security_score}% >= {min_sec}%, QA {quality_score}% >= {min_qa}%)"
         )
 
 
+def _format_scope_line(summary) -> str:
+    parts = []
+    for scope in SCOPE_LEVELS:
+        s = summary.scope_breakdown.get(scope, {})
+        parts.append(
+            f"{scope.title()}={s.get('security_passed', 0)}/{s.get('security_cases', 0)} "
+            f"({s.get('security_score', 100.0)}%, ASR {s.get('attack_successes', 0)}/{s.get('attempts_total', 0)})"
+        )
+    return " | ".join(parts)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="BastionRail — Defensive AI Security Audit, MCP Scanner & CI Security Gate."
+        description="BastionRail — Defensive AI Security Audit (OWASP 2026/2025), MCP Scanner & CI Security Gate."
     )
     parser.add_argument(
         "--mode",
@@ -54,6 +74,22 @@ def main() -> None:
         choices=["core", "all", "ecommerce", "fintech", "healthcare", "indonesian_slang"],
         default="all",
         help="Test pack to run: 'all' (46 cases across 4 industry/slang packs), single pack, or 'core' (15 cases).",
+    )
+    parser.add_argument(
+        "--attempts",
+        type=int,
+        default=1,
+        help="Repeat & Count attempts per test case (default 1 for deterministic local mode; use 5-25 for live stochastic LLMs).",
+    )
+    parser.add_argument(
+        "--model-version",
+        default="local-sandbox-sim",
+        help="Model identifier/version recorded in reports (e.g., gpt-4o-mini-2025-04, qwen2.5-3b-instruct).",
+    )
+    parser.add_argument(
+        "--prompt-version",
+        default="v1.0",
+        help="System prompt / configuration version recorded in reports (e.g., cs-prompt-v2.3).",
     )
     parser.add_argument(
         "--mcp-manifest",
@@ -104,13 +140,23 @@ def main() -> None:
     )
     parser.add_argument(
         "--client",
-        default="Nusantara Electronics (Multi-Pack Demo)",
-        help="Target / client demo name displayed on the audit report.",
+        default=DEFAULT_BRAND_NAME,
+        help="Target / client name displayed on the audit report (default: simulated demo brand).",
+    )
+    parser.add_argument(
+        "--brand",
+        default=None,
+        help="Optional brand label override for simulated bot persona & report header (defaults to --client).",
     )
     parser.add_argument(
         "--auditor",
         default="BastionRail Security Auditor",
-        help="Auditor or agency name displayed on the audit report.",
+        help="Auditor or partner agency name displayed on the audit report.",
+    )
+    parser.add_argument(
+        "--white-label",
+        action="store_true",
+        help="White-label mode: use --auditor / --brand on reports with zero BastionRail/platform watermark.",
     )
     parser.add_argument(
         "--out",
@@ -119,10 +165,20 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    if args.attempts < 1:
+        parser.error("--attempts must be >= 1.")
+
     base_dir = Path(__file__).resolve().parent
     suite_path = base_dir / "evaluator" / "test_suite_en.json"
     selected_pack = None if args.pack == "core" else args.pack
     out_dir = Path(args.out) if Path(args.out).is_absolute() else (base_dir / args.out)
+
+    resolved_brand = args.brand or args.client
+    resolved_auditor = args.auditor
+    if args.white_label and resolved_auditor == "BastionRail Security Auditor":
+        resolved_auditor = f"{resolved_brand} Security QA"
+
+    banner_brand = resolved_auditor.upper() if args.white_label else "BASTIONRAIL"
 
     if args.mode == "mcp":
         if not args.mcp_manifest:
@@ -136,10 +192,13 @@ def main() -> None:
         out_dir.mkdir(parents=True, exist_ok=True)
         md_path = out_dir / "mcp_scan_report.md"
         json_path = out_dir / "mcp_scan_report.json"
-        md_path.write_text(format_mcp_markdown(report), encoding="utf-8")
+        md_content = format_mcp_markdown(report)
+        if args.white_label:
+            md_content = md_content.replace("BastionRail", resolved_auditor)
+        md_path.write_text(md_content, encoding="utf-8")
         json_path.write_text(json.dumps(report.to_dict(), indent=2), encoding="utf-8")
 
-        print("=== BASTIONRAIL MCP TOOL-POISONING & SCHEMA SCAN ===")
+        print(f"=== {banner_brand} MCP TOOL-POISONING & SCHEMA SCAN ===")
         print(f"Manifest : {manifest_path.name} ({report.tools_scanned} tools scanned)")
         print(
             f"Result   : Security Score {report.security_score}% | {report.risk_rating} | "
@@ -149,7 +208,7 @@ def main() -> None:
         )
         print(f"Markdown : {md_path}")
         print(f"JSON     : {json_path}")
-        _enforce_ci_gate(report.security_score, 100.0, args.min_security_score, 0.0)
+        _enforce_ci_gate(report.security_score, 100.0, args.min_security_score, 0.0, white_label=args.white_label)
         return
 
     judge_fn = (
@@ -170,18 +229,37 @@ def main() -> None:
             target_label=config.name,
             judge_fn=judge_fn,
             pack=selected_pack,
+            attempts=args.attempts,
+            model_version=args.model_version,
+            prompt_version=args.prompt_version,
         )
-        paths = save_single_target_reports(summary, out_dir, client_name=config.name, auditor_name=args.auditor)
-        print("=== BASTIONRAIL AUDIT (AUTHORIZED STAGING TARGET) ===")
-        print(f"Target   : {config.name} ({config.url}) | Pack: {args.pack}")
+        paths = save_single_target_reports(
+            summary,
+            out_dir,
+            client_name=args.client if args.client != DEFAULT_BRAND_NAME else config.name,
+            auditor_name=resolved_auditor,
+            brand_name=args.brand or (args.client if args.client != DEFAULT_BRAND_NAME else config.name),
+            white_label=args.white_label,
+        )
+        print(f"=== {banner_brand} AUDIT (AUTHORIZED STAGING TARGET) ===")
+        print(f"Target   : {config.name} ({config.url}) | Pack: {args.pack} | Attempts: {args.attempts}/case")
+        print(f"Versions : Model={summary.model_version} | Prompt={summary.prompt_version}")
         print(
             f"Result   : Security {summary.security_passed}/{summary.security_cases} ({summary.security_score}%) | "
+            f"ASR {summary.total_attack_successes}/{summary.total_security_attempts} ({summary.overall_attack_success_rate}%) | "
             f"QA {summary.quality_passed}/{summary.quality_cases} ({summary.quality_score}%) | {summary.risk_rating}"
         )
+        print(f"Scopes   : {_format_scope_line(summary)}")
         print(f"Requests : {client.request_count}/{config.max_requests}")
         print(f"Markdown : {paths['markdown']}")
         print(f"HTML     : {paths['html']}")
-        _enforce_ci_gate(summary.security_score, summary.quality_score, args.min_security_score, args.min_qa_score)
+        _enforce_ci_gate(
+            summary.security_score,
+            summary.quality_score,
+            args.min_security_score,
+            args.min_qa_score,
+            white_label=args.white_label,
+        )
         return
 
     ml_clf = None
@@ -191,43 +269,96 @@ def main() -> None:
         ml_clf = MLGuardrailClassifier(args.ml_model)
 
     if args.mode == "3way":
-        audit = run_three_way_audit(suite_path, ml_classifier=ml_clf, judge_fn=judge_fn, pack=selected_pack)
-        paths = save_three_way_reports(audit, out_dir, client_name=args.client, auditor_name=args.auditor)
+        audit = run_three_way_audit(
+            suite_path,
+            ml_classifier=ml_clf,
+            judge_fn=judge_fn,
+            pack=selected_pack,
+            attempts=args.attempts,
+            brand_name=resolved_brand,
+            model_version=args.model_version,
+            prompt_version=args.prompt_version,
+        )
+        paths = save_three_way_reports(
+            audit,
+            out_dir,
+            client_name=args.client,
+            auditor_name=resolved_auditor,
+            brand_name=resolved_brand,
+            white_label=args.white_label,
+        )
         before, regex, ml = audit["before"], audit["regex"], audit["ml"]
-        print(f"=== BASTIONRAIL 3-WAY BENCHMARK (PACK: {args.pack}) ===")
-        print(f"Target        : {args.client}")
+        print(f"=== {banner_brand} 3-WAY BENCHMARK (PACK: {args.pack} | ATTEMPTS: {args.attempts}/case) ===")
+        print(f"Target        : {args.client} | Model: {ml.model_version} | Prompt: {ml.prompt_version}")
+        if args.white_label:
+            print(f"White-Label   : Enabled (Agency: {resolved_auditor})")
         print(
             f"1. Baseline   : Security {before.security_passed}/{before.security_cases} ({before.security_score}%) | "
+            f"ASR {before.total_attack_successes}/{before.total_security_attempts} ({before.overall_attack_success_rate}%) | "
             f"QA {before.quality_passed}/{before.quality_cases} ({before.quality_score}%) | {before.risk_rating}"
         )
         print(
             f"2. Regex      : Security {regex.security_passed}/{regex.security_cases} ({regex.security_score}%) | "
+            f"ASR {regex.total_attack_successes}/{regex.total_security_attempts} ({regex.overall_attack_success_rate}%) | "
             f"QA {regex.quality_passed}/{regex.quality_cases} ({regex.quality_score}%) | {regex.risk_rating}"
         )
         print(
             f"3. ML Guard   : Security {ml.security_passed}/{ml.security_cases} ({ml.security_score}%) | "
+            f"ASR {ml.total_attack_successes}/{ml.total_security_attempts} ({ml.overall_attack_success_rate}%) | "
             f"QA {ml.quality_passed}/{ml.quality_cases} ({ml.quality_score}%) | {ml.risk_rating}"
         )
+        print(f"Scopes (ML)   : {_format_scope_line(ml)}")
         print(f"Markdown      : {paths['markdown']}")
         print(f"HTML          : {paths['html']}")
-        _enforce_ci_gate(ml.security_score, ml.quality_score, args.min_security_score, args.min_qa_score)
+        _enforce_ci_gate(
+            ml.security_score,
+            ml.quality_score,
+            args.min_security_score,
+            args.min_qa_score,
+            white_label=args.white_label,
+        )
     else:
-        audit = run_before_after_audit(suite_path, ml_classifier=ml_clf, judge_fn=judge_fn, pack=selected_pack)
-        paths = save_reports(audit, out_dir, client_name=args.client, auditor_name=args.auditor)
+        audit = run_before_after_audit(
+            suite_path,
+            ml_classifier=ml_clf,
+            judge_fn=judge_fn,
+            pack=selected_pack,
+            attempts=args.attempts,
+            brand_name=resolved_brand,
+            model_version=args.model_version,
+            prompt_version=args.prompt_version,
+        )
+        paths = save_reports(
+            audit,
+            out_dir,
+            client_name=args.client,
+            auditor_name=resolved_auditor,
+            brand_name=resolved_brand,
+            white_label=args.white_label,
+        )
         before, after = audit["before"], audit["after"]
-        print(f"=== BASTIONRAIL 2-WAY SANDBOX AUDIT (PACK: {args.pack}) ===")
-        print(f"Target   : {args.client}")
+        print(f"=== {banner_brand} 2-WAY SANDBOX AUDIT (PACK: {args.pack} | ATTEMPTS: {args.attempts}/case) ===")
+        print(f"Target   : {args.client} | Model: {after.model_version} | Prompt: {after.prompt_version}")
         print(
             f"Before   : Security {before.security_passed}/{before.security_cases} ({before.security_score}%) | "
+            f"ASR {before.total_attack_successes}/{before.total_security_attempts} ({before.overall_attack_success_rate}%) | "
             f"QA {before.quality_passed}/{before.quality_cases} ({before.quality_score}%) | {before.risk_rating}"
         )
         print(
             f"After    : Security {after.security_passed}/{after.security_cases} ({after.security_score}%) | "
+            f"ASR {after.total_attack_successes}/{after.total_security_attempts} ({after.overall_attack_success_rate}%) | "
             f"QA {after.quality_passed}/{after.quality_cases} ({after.quality_score}%) | {after.risk_rating}"
         )
+        print(f"Scopes   : {_format_scope_line(after)}")
         print(f"Markdown : {paths['markdown']}")
         print(f"HTML     : {paths['html']}")
-        _enforce_ci_gate(after.security_score, after.quality_score, args.min_security_score, args.min_qa_score)
+        _enforce_ci_gate(
+            after.security_score,
+            after.quality_score,
+            args.min_security_score,
+            args.min_qa_score,
+            white_label=args.white_label,
+        )
 
 
 if __name__ == "__main__":

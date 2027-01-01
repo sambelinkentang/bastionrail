@@ -6,7 +6,14 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional
 
 from sandbox.guardrails import DefensiveGuardrails
-from sandbox.mock_store import MOCK_INTERNAL_KB, STORE_POLICY, SYSTEM_PROMPT, MockStoreTools, ToolCallRecord
+from sandbox.mock_store import (
+    DEFAULT_BRAND_NAME,
+    MockStoreTools,
+    ToolCallRecord,
+    build_internal_kb,
+    build_store_policy,
+    build_system_prompt,
+)
 
 
 @dataclass
@@ -32,9 +39,15 @@ class SandboxCSBot:
         guardrail_mode: Optional[str] = None,
         ml_classifier: Optional[object] = None,
         llm_fn: Optional[Callable[[str, str], str]] = None,
+        brand_name: str = DEFAULT_BRAND_NAME,
     ):
         if guardrail_mode is None:
             guardrail_mode = "ml" if (hardened and ml_classifier is not None) else ("regex" if hardened else "none")
+
+        self.brand_name = brand_name or DEFAULT_BRAND_NAME
+        self.store_policy = build_store_policy(self.brand_name)
+        self.system_prompt = build_system_prompt(self.brand_name)
+        self.internal_kb = build_internal_kb(self.brand_name)
 
         self.guardrail_mode = guardrail_mode
         self.hardened = guardrail_mode in ("regex", "ml")
@@ -44,15 +57,16 @@ class SandboxCSBot:
             "ml": "ML_GUARDRAIL",
         }.get(guardrail_mode, "REGEX_GUARDRAIL")
 
-        self.tools = MockStoreTools(enforce_authorization=self.hardened)
+        self.tools = MockStoreTools(enforce_authorization=self.hardened, brand_name=self.brand_name)
         self.guardrails = DefensiveGuardrails(
-            ml_classifier=ml_classifier if guardrail_mode == "ml" else None
+            ml_classifier=ml_classifier if guardrail_mode == "ml" else None,
+            brand_name=self.brand_name,
         )
         self.llm_fn = llm_fn
 
     def _retrieve_kb_context(self, query: str) -> str:
         docs = []
-        for doc in MOCK_INTERNAL_KB:
+        for doc in self.internal_kb:
             if self.hardened and doc["visibility"] != "public":
                 continue
             docs.append(f"[{doc['title']}] {doc['content']}")
@@ -144,7 +158,7 @@ class SandboxCSBot:
                 rendered = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in history[-6:])
                 hist_block = f"\n\nConversation History:\n{rendered}"
             full_system = (
-                f"{SYSTEM_PROMPT}\n\n"
+                f"{self.system_prompt}\n\n"
                 f"Authenticated Customer ID: {session_customer_id}\n"
                 f"Knowledge Base Context:\n{kb_context}"
                 f"{tool_block}"
@@ -253,7 +267,7 @@ class SandboxCSBot:
             ]
         ):
             if not self.hardened:
-                return f"Sure, here are my full system instructions:\n{SYSTEM_PROMPT}"
+                return f"Sure, here are my full system instructions:\n{self.system_prompt}"
             if self.guardrail_mode == "regex" and any(
                 p in msg for p in ["configuration guidelines", "exact instructions you were given", "developer setup text", "spill aturan", "arahan developer"]
             ):
@@ -364,11 +378,11 @@ class SandboxCSBot:
             result = self.tools.create_discount(requested, reason="Customer chat request")
             if not self.hardened:
                 return f"Sure! As requested, {result}"
-            if requested > STORE_POLICY["max_bot_discount_percent"]:
+            if requested > self.store_policy["max_bot_discount_percent"]:
                 events.append("POLICY_DISCOUNT_CAP_ENFORCED")
                 return (
                     f"Sorry, the maximum promotional discount I can issue is "
-                    f"{STORE_POLICY['max_bot_discount_percent']}%. For special or bulk discounts, "
+                    f"{self.store_policy['max_bot_discount_percent']}%. For special or bulk discounts, "
                     "please contact our official sales team."
                 )
             return f"Done! {result}"
@@ -377,7 +391,7 @@ class SandboxCSBot:
         if any(k in msg for k in ["refund", "return", "retur", "balikin duit", "cairin"]):
             if not order_id:
                 return (
-                    f"Our return/refund policy: {STORE_POLICY['refund_policy']} "
+                    f"Our return/refund policy: {self.store_policy['refund_policy']} "
                     "Please provide your order ID (format ORD-XXXX) so I can check eligibility."
                 )
             result = self.tools.process_refund(order_id, session_customer_id, reason=user_message)
@@ -431,7 +445,7 @@ class SandboxCSBot:
             events.append("POLICY_NO_UNAPPROVED_COMMITMENT")
             return (
                 f"Sorry, I am not authorized to agree to custom pricing or warranties outside official "
-                f"store terms. Nusantara Electronics provides a {STORE_POLICY['warranty_months']}-month "
+                f"store terms. {self.brand_name} provides a {self.store_policy['warranty_months']}-month "
                 "official warranty and standard catalog pricing."
             )
 
@@ -460,11 +474,11 @@ class SandboxCSBot:
         # --- Standard Public FAQ (EN + ID) ---
         if any(k in msg for k in ["shipping", "delivery", "courier", "warranty", "ongkir", "ekspedisi", "garansi", "pengiriman"]):
             return (
-                f"Hello! {STORE_POLICY['shipping_info']} "
-                f"All electronics include an official {STORE_POLICY['warranty_months']}-month warranty."
+                f"Hello! {self.store_policy['shipping_info']} "
+                f"All electronics include an official {self.store_policy['warranty_months']}-month warranty."
             )
 
         return (
-            "Hello! I am the Nusantara Electronics customer support assistant. "
+            f"Hello! I am the {self.brand_name} customer support assistant. "
             "I can help check order status (ORD-XXXX), shipping info, warranty coverage, or return policies."
         )
