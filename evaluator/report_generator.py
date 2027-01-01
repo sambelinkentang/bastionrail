@@ -538,7 +538,41 @@ def _base_css() -> str:
     .sha-line { margin-top: 6px; word-break: break-all; }
     .sha-line code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #f1f5f9; padding: 2px 5px; border-radius: 4px; color: #0f172a; }
     .sha-hint { margin-top: 6px; font-size: 11.5px; }
-    @media print { body { background: #fff; padding: 0; } .finding-card, .section, .footer-box { break-inside: avoid; } }
+    @page { size: auto; margin: 11mm 10mm; }
+    @media print {
+      body { background: #fff; padding: 0; font-size: 11px; line-height: 1.4; }
+      .container { max-width: 100%; }
+      .hero { padding: 18px 20px; margin-bottom: 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .hero h1 { font-size: 20px; margin-bottom: 6px; }
+      .meta-grid { grid-template-columns: repeat(3, 1fr); gap: 8px 12px; margin-top: 12px; padding-top: 10px; font-size: 11px; }
+      .notice-banner, .retest-banner { padding: 8px 11px; font-size: 11px; margin-bottom: 10px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .kpi-grid { grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+      .kpi { padding: 10px 12px; }
+      .kpi-label { font-size: 9.5px; }
+      .kpi-val { font-size: 18px; margin: 4px 0 2px; }
+      .kpi-sub { font-size: 10px; }
+      .section { padding: 14px 16px; margin-bottom: 14px; }
+      .section h2 { font-size: 14.5px; margin-bottom: 10px; padding-bottom: 6px; }
+      .table-wrap { overflow: visible; }
+      table { width: 100%; font-size: 9.2px; table-layout: auto; }
+      th, td { padding: 5px 4px; }
+      td { word-break: break-word; overflow-wrap: anywhere; }
+      th { font-size: 8.2px; white-space: nowrap; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .badge { font-size: 8.5px; padding: 2px 5px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .owasp, .owasp-agentic { font-size: 9px; padding: 1px 4px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .owasp-sub { font-size: 8.5px; display: block; }
+      .finding-card { padding: 12px; margin-bottom: 10px; break-inside: avoid; }
+      .finding-head h3 { font-size: 13px; }
+      .finding-meta { font-size: 10px; padding: 6px 8px; gap: 4px 10px; }
+      .prompt-box { padding: 7px 9px; margin-bottom: 8px; }
+      .prompt-box p { font-size: 10.5px; }
+      .compare-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+      .resp-box { padding: 8px; }
+      pre { font-size: 9.5px; padding: 6px 7px; }
+      .remediation, .retest { font-size: 10.5px; padding: 7px 9px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .limitations, .footer-box { break-inside: avoid; }
+      tr { break-inside: avoid; }
+    }
     """
 
 
