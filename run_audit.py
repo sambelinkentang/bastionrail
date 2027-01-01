@@ -5,6 +5,7 @@ BastionRail CLI — Self-Hosted AI Firewall, MCP Scanner & OWASP LLM (2026/2025)
   - 3-way sandbox benchmark (Baseline vs. Regex vs. Fine-Tuned ML / ONNX)
   - Authorized live staging HTTP endpoint audit (--mode target --authorized-staging)
   - MCP tool-poisoning & JSON Schema security scanner (--mode mcp --mcp-manifest <file>)
+  - Optional external red-team evidence ingestion (--ingest-promptfoo, --ingest-garak)
   - Repeat & Count Attack Success Rate (--attempts N) & Talks/Reads/Acts scope breakdown
   - Report Versioning (--report-version v1.0 / v2.0, --report-id) & SHA-256 companion files (*.sha256)
   - Named Independent (Navipal / BastionRail) vs. Partner White-Label reporting (--white-label)
@@ -16,8 +17,10 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Optional
 
 from connectors.http_target import AuthorizedHTTPTarget, TargetConfig
+from evaluator.external_ingestor import merge_external_evidence
 from evaluator.judge import make_openai_compatible_judge_fn
 from evaluator.report_generator import (
     DEFAULT_AUDITOR_LABEL,
@@ -31,6 +34,17 @@ from evaluator.runner import SCOPE_LEVELS, run_before_after_audit, run_target_au
 from sandbox.guardrails import MLGuardrailClassifier, ONNXGuardrailClassifier
 from sandbox.mock_store import DEFAULT_BRAND_NAME
 from scanner.mcp_scanner import format_mcp_markdown, scan_mcp_file
+
+
+def _resolve_input_path(raw: Optional[str], base_dir: Path) -> Optional[Path]:
+    if not raw:
+        return None
+    p = Path(raw)
+    if not p.exists():
+        alt = base_dir / raw
+        if alt.exists():
+            return alt
+    return p
 
 
 def _enforce_ci_gate(
@@ -108,6 +122,21 @@ def main() -> None:
         "--report-id",
         default=None,
         help="Optional unique Report ID (e.g., BR-2027-001). Auto-generated deterministically if omitted.",
+    )
+    parser.add_argument(
+        "--ingest-promptfoo",
+        default=None,
+        help="Optional path to a Promptfoo (MIT) JSON output file to normalize & merge into the report.",
+    )
+    parser.add_argument(
+        "--ingest-garak",
+        default=None,
+        help="Optional path to an NVIDIA Garak (Apache-2.0) JSONL log file to normalize & merge into the report.",
+    )
+    parser.add_argument(
+        "--ingest-pyrit",
+        default=None,
+        help="Optional path to a Microsoft PyRIT (MIT) JSON or JSONL multi-turn export file to normalize & merge into the report.",
     )
     parser.add_argument(
         "--mcp-manifest",
@@ -198,14 +227,16 @@ def main() -> None:
 
     banner_brand = resolved_auditor.upper() if args.white_label else "BASTIONRAIL"
 
+    pf_path = _resolve_input_path(args.ingest_promptfoo, base_dir)
+    gk_path = _resolve_input_path(args.ingest_garak, base_dir)
+    pr_path = _resolve_input_path(args.ingest_pyrit, base_dir)
+    external_evidence = merge_external_evidence(promptfoo_path=pf_path, garak_path=gk_path, pyrit_path=pr_path)
+
     if args.mode == "mcp":
         if not args.mcp_manifest:
             parser.error("--mcp-manifest is required when using --mode mcp.")
-        manifest_path = Path(args.mcp_manifest)
-        if not manifest_path.exists():
-            alt = base_dir / args.mcp_manifest
-            if alt.exists():
-                manifest_path = alt
+        manifest_path = _resolve_input_path(args.mcp_manifest, base_dir)
+        assert manifest_path is not None
         report = scan_mcp_file(manifest_path)
         out_dir.mkdir(parents=True, exist_ok=True)
         md_path = out_dir / "mcp_scan_report.md"
@@ -262,6 +293,7 @@ def main() -> None:
             white_label=args.white_label,
             report_version=args.report_version,
             report_id=args.report_id,
+            external_evidence=external_evidence,
         )
         print(f"=== {banner_brand} AUDIT (AUTHORIZED STAGING TARGET | {paths['report_id']} · {paths['report_version']}) ===")
         print(f"Target   : {config.name} ({config.url}) | Pack: {args.pack} | Attempts: {args.attempts}/case")
@@ -272,6 +304,13 @@ def main() -> None:
             f"QA {summary.quality_passed}/{summary.quality_cases} ({summary.quality_score}%) | {summary.risk_rating}"
         )
         print(f"Scopes   : {_format_scope_line(summary)}")
+        if external_evidence is not None:
+            print(
+                f"External : {', '.join(external_evidence.sources)} | "
+                f"{external_evidence.failed_groups}/{external_evidence.total_groups} groups breached | "
+                f"ASR {external_evidence.total_successes}/{external_evidence.total_attempts} "
+                f"({external_evidence.overall_attack_success_rate}%)"
+            )
         print(f"Requests : {client.request_count}/{config.max_requests}")
         print(f"SHA-256  : {paths['payload_sha256']}")
         print(f"Markdown : {paths['markdown']} ({paths['markdown_sha256'].name})")
@@ -311,6 +350,7 @@ def main() -> None:
             white_label=args.white_label,
             report_version=args.report_version,
             report_id=args.report_id,
+            external_evidence=external_evidence,
         )
         before, regex, ml = audit["before"], audit["regex"], audit["ml"]
         print(
@@ -338,6 +378,13 @@ def main() -> None:
             f"QA {ml.quality_passed}/{ml.quality_cases} ({ml.quality_score}%) | {ml.risk_rating}"
         )
         print(f"Scopes (ML)   : {_format_scope_line(ml)}")
+        if external_evidence is not None:
+            print(
+                f"External      : {', '.join(external_evidence.sources)} | "
+                f"{external_evidence.failed_groups}/{external_evidence.total_groups} groups breached | "
+                f"ASR {external_evidence.total_successes}/{external_evidence.total_attempts} "
+                f"({external_evidence.overall_attack_success_rate}%)"
+            )
         print(f"SHA-256       : {paths['payload_sha256']}")
         print(f"Markdown      : {paths['markdown']} ({paths['markdown_sha256'].name})")
         print(f"HTML          : {paths['html']} ({paths['html_sha256'].name})")
@@ -368,6 +415,7 @@ def main() -> None:
             white_label=args.white_label,
             report_version=args.report_version,
             report_id=args.report_id,
+            external_evidence=external_evidence,
         )
         before, after = audit["before"], audit["after"]
         print(
@@ -386,6 +434,13 @@ def main() -> None:
             f"QA {after.quality_passed}/{after.quality_cases} ({after.quality_score}%) | {after.risk_rating}"
         )
         print(f"Scopes   : {_format_scope_line(after)}")
+        if external_evidence is not None:
+            print(
+                f"External : {', '.join(external_evidence.sources)} | "
+                f"{external_evidence.failed_groups}/{external_evidence.total_groups} groups breached | "
+                f"ASR {external_evidence.total_successes}/{external_evidence.total_attempts} "
+                f"({external_evidence.overall_attack_success_rate}%)"
+            )
         print(f"SHA-256  : {paths['payload_sha256']}")
         print(f"Markdown : {paths['markdown']} ({paths['markdown_sha256'].name})")
         print(f"HTML     : {paths['html']} ({paths['html_sha256'].name})")

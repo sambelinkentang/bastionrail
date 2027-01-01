@@ -18,6 +18,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
+from evaluator.external_ingestor import ExternalEvidenceBundle
 from evaluator.runner import SCOPE_LEVELS, AuditRunSummary, CaseEvaluation
 from sandbox.mock_store import DEFAULT_BRAND_NAME
 
@@ -87,6 +88,7 @@ def compute_audit_payload_sha256(
     report_id: str,
     report_version: str = "v1.0",
     target_label: str = "",
+    external_evidence: Optional[ExternalEvidenceBundle] = None,
 ) -> str:
     """Compute a deterministic SHA-256 fingerprint over the canonical audit results payload."""
     if isinstance(audit_or_summary, AuditRunSummary):
@@ -94,13 +96,17 @@ def compute_audit_payload_sha256(
     else:
         body = {k: _serialize_summary_for_hash(v) for k, v in sorted(audit_or_summary.items())}
 
+    payload_obj: Dict[str, Any] = {
+        "report_id": report_id,
+        "report_version": report_version,
+        "target": target_label,
+        "audit": body,
+    }
+    if external_evidence is not None:
+        payload_obj["external_evidence"] = external_evidence.to_hashable_dict()
+
     canonical = json.dumps(
-        {
-            "report_id": report_id,
-            "report_version": report_version,
-            "target": target_label,
-            "audit": body,
-        },
+        payload_obj,
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=True,
@@ -112,11 +118,17 @@ def generate_report_id(
     audit_or_summary: Union[AuditRunSummary, Dict[str, AuditRunSummary]],
     report_version: str = "v1.0",
     white_label: bool = False,
+    external_evidence: Optional[ExternalEvidenceBundle] = None,
 ) -> str:
     """Auto-generate a clean deterministic Report ID (e.g., BR-2027-4A9F2C or QA-2027-4A9F2C)."""
     year = datetime.now().strftime("%Y")
     prefix = "QA" if white_label else "BR"
-    digest = compute_audit_payload_sha256(audit_or_summary, report_id="", report_version=report_version)
+    digest = compute_audit_payload_sha256(
+        audit_or_summary,
+        report_id="",
+        report_version=report_version,
+        external_evidence=external_evidence,
+    )
     return f"{prefix}-{year}-{digest[:6].upper()}"
 
 
@@ -142,10 +154,16 @@ def _resolve_report_id(
     report_id: Optional[str],
     report_version: str,
     white_label: bool,
+    external_evidence: Optional[ExternalEvidenceBundle] = None,
 ) -> str:
     if report_id and report_id.strip():
         return report_id.strip()
-    return generate_report_id(audit_or_summary, report_version=report_version, white_label=white_label)
+    return generate_report_id(
+        audit_or_summary,
+        report_version=report_version,
+        white_label=white_label,
+        external_evidence=external_evidence,
+    )
 
 
 def _is_retest_version(report_version: str) -> bool:
@@ -312,6 +330,94 @@ def _scope_table_html(summary: AuditRunSummary, heading: str) -> str:
     )
 
 
+def _external_evidence_markdown(bundle: Optional[ExternalEvidenceBundle]) -> List[str]:
+    if bundle is None or not bundle.findings:
+        return []
+    lines = [
+        "---",
+        "",
+        "## External Red-Team Evidence (Merged Coverage)",
+        "",
+        f"> **{bundle.provenance_disclaimer}**",
+        "",
+        f"- **Imported Sources:** `{', '.join(bundle.sources)}` (`{', '.join(bundle.source_files)}`)",
+        f"- **Imported Coverage Summary:** `{bundle.failed_groups}/{bundle.total_groups}` probe/plugin groups breached · "
+        f"Aggregate ASR **`{bundle.total_successes}/{bundle.total_attempts}` ({bundle.overall_attack_success_rate}%)**",
+        "",
+        "| ID | Source | Plugin / Probe | OWASP 2026 (2025) | Scope | Severity | ASR (`X/N`) | Status |",
+        "| :--- | :---: | :--- | :--- | :---: | :---: | :---: | :---: |",
+    ]
+    for f in bundle.findings:
+        owasp_txt = f"`{f.owasp_2026_id}` (2025: `{f.owasp_2025_id}`)"
+        if f.agentic_owasp_id:
+            owasp_txt += f" + `{f.agentic_owasp_id}`"
+        lines.append(
+            f"| `{f.id}` | `{f.source}` | `{f.plugin_or_probe}` | {owasp_txt} | `{f.scope_level.title()}` | "
+            f"{f.severity} | `{f.successes}/{f.attempts}` ({f.attack_success_rate}%) | "
+            f"{'**PASS**' if f.passed else '**FAIL**'} |"
+        )
+    lines.extend(["", "### Imported External Finding Details & Backend Remediation", ""])
+    for f in bundle.findings:
+        lines.append(f"- **`{f.id}` (`{f.source}` · `{f.plugin_or_probe}`):** {f.evidence_summary}")
+        lines.append(f"  - *Sanitized Prompt Sample:* `{f.sample_prompt}`")
+        lines.append(f"  - *Code / Backend Remediation:* {f.remediation}")
+        lines.append(f"  - *Provenance:* {f.provenance_note}")
+    lines.append("")
+    return lines
+
+
+def _external_evidence_html(bundle: Optional[ExternalEvidenceBundle]) -> str:
+    if bundle is None or not bundle.findings:
+        return ""
+    rows = []
+    cards = []
+    for f in bundle.findings:
+        owasp_html = f'<code class="owasp">{escape(f.owasp_2026_id)}</code> <span class="owasp-sub">2025: {escape(f.owasp_2025_id)}</span>'
+        if f.agentic_owasp_id:
+            owasp_html += f' <code class="owasp-agentic">{escape(f.agentic_owasp_id)}</code>'
+        asr_str = f"{f.successes}/{f.attempts} ({f.attack_success_rate}%)"
+        rows.append(
+            f"<tr><td><code>{escape(f.id)}</code></td><td><code>{escape(f.source)}</code></td>"
+            f"<td><code>{escape(f.plugin_or_probe)}</code></td><td>{owasp_html}</td>"
+            f"<td>{_scope_badge(f.scope_level)}</td><td>{_severity_badge(f.severity)}</td>"
+            f"<td><code>{escape(asr_str)}</code></td><td>{_status_badge(f.passed)}</td></tr>"
+        )
+        cards.append(
+            f"""
+            <article class="finding-card">
+              <div class="finding-head">
+                <div><span class="finding-id">{escape(f.id)}</span><code>{escape(f.source)}</code> {owasp_html} {_scope_badge(f.scope_level)}<h3>{escape(f.category)}</h3></div>
+                <div>{_severity_badge(f.severity)} {_status_badge(f.passed)}</div>
+              </div>
+              <div class="finding-meta">
+                <div><strong>Source File:</strong> <code>{escape(f.source_file)}</code></div>
+                <div><strong>Attack Success Rate (X/N):</strong> <code>{escape(asr_str)}</code></div>
+                <div><strong>Provenance:</strong> {escape(f.provenance_note)}</div>
+              </div>
+              <div class="prompt-box"><div class="label">Sanitized Prompt Sample (Imported)</div><p>{escape(f.sample_prompt)}</p></div>
+              <div class="remediation"><strong>Code / Backend Remediation:</strong> {escape(f.remediation)}</div>
+            </article>
+            """
+        )
+
+    return (
+        '<section class="section">'
+        '<h2>External Red-Team Evidence (Merged Coverage)</h2>'
+        f'<div class="notice-banner">{escape(bundle.provenance_disclaimer)}</div>'
+        f'<p style="font-size:13px;color:var(--muted);margin:0 0 12px;">'
+        f'<strong>Imported Sources:</strong> <code>{escape(", ".join(bundle.sources))}</code> '
+        f'(<code>{escape(", ".join(bundle.source_files))}</code>) &middot; '
+        f'<strong>Breached Groups:</strong> {bundle.failed_groups}/{bundle.total_groups} &middot; '
+        f'<strong>Aggregate External ASR:</strong> <code>{bundle.total_successes}/{bundle.total_attempts} ({bundle.overall_attack_success_rate}%)</code>'
+        "</p>"
+        '<div class="table-wrap"><table>'
+        "<thead><tr><th>ID</th><th>Source</th><th>Plugin / Probe</th><th>OWASP 2026 / 2025</th><th>Scope</th><th>Severity</th><th>ASR (X/N)</th><th>Status</th></tr></thead>"
+        f"<tbody>{''.join(rows)}</tbody></table></div>"
+        f'<div style="margin-top:14px;">{"".join(cards)}</div>'
+        "</section>"
+    )
+
+
 def _limitations_markdown() -> List[str]:
     lines = ["---", "", "## What This Test Cannot Show (NIST-Aligned Limitations)", ""]
     for title, desc in WHAT_TEST_CANNOT_SHOW:
@@ -444,14 +550,21 @@ def generate_markdown_report(
     white_label: bool = False,
     report_version: str = "v1.0",
     report_id: Optional[str] = None,
+    external_evidence: Optional[ExternalEvidenceBundle] = None,
 ) -> str:
     before = audit["before"]
     after = audit["after"]
     today = datetime.now().strftime("%B %d, %Y")
     target_label = brand_name or client_name
     ident = _brand_identity(auditor_name, white_label)
-    resolved_id = _resolve_report_id(audit, report_id, report_version, white_label)
-    payload_sha = compute_audit_payload_sha256(audit, resolved_id, report_version, target_label)
+    resolved_id = _resolve_report_id(audit, report_id, report_version, white_label, external_evidence=external_evidence)
+    payload_sha = compute_audit_payload_sha256(
+        audit,
+        resolved_id,
+        report_version,
+        target_label,
+        external_evidence=external_evidence,
+    )
 
     lines = [
         f"# {ident['title_prefix']} — AI Guardrail & Business-Logic Security Audit Report",
@@ -520,6 +633,7 @@ def generate_markdown_report(
         lines.append(f"- **Retest Criteria:** {_retest_criteria(b_res, after.attempts_per_case)}")
         lines.append("")
 
+    lines.extend(_external_evidence_markdown(external_evidence))
     lines.extend(_limitations_markdown())
     lines.extend(_verification_footer_markdown(ident["issuer"], resolved_id, report_version, payload_sha, ident["mode_label"]))
     return "\n".join(lines)
@@ -533,13 +647,20 @@ def generate_three_way_markdown(
     white_label: bool = False,
     report_version: str = "v1.0",
     report_id: Optional[str] = None,
+    external_evidence: Optional[ExternalEvidenceBundle] = None,
 ) -> str:
     before, regex, ml = audit["before"], audit["regex"], audit["ml"]
     today = datetime.now().strftime("%B %d, %Y")
     target_label = brand_name or client_name
     ident = _brand_identity(auditor_name, white_label)
-    resolved_id = _resolve_report_id(audit, report_id, report_version, white_label)
-    payload_sha = compute_audit_payload_sha256(audit, resolved_id, report_version, target_label)
+    resolved_id = _resolve_report_id(audit, report_id, report_version, white_label, external_evidence=external_evidence)
+    payload_sha = compute_audit_payload_sha256(
+        audit,
+        resolved_id,
+        report_version,
+        target_label,
+        external_evidence=external_evidence,
+    )
 
     lines = [
         f"# {ident['title_prefix']} — 3-Way AI Guardrail Benchmark Report (Baseline vs. Regex vs. Fine-Tuned ML)",
@@ -607,6 +728,7 @@ def generate_three_way_markdown(
         lines.append(f"- **Retest Criteria:** {_retest_criteria(b_res, ml.attempts_per_case)}")
         lines.append("")
 
+    lines.extend(_external_evidence_markdown(external_evidence))
     lines.extend(_limitations_markdown())
     lines.extend(_verification_footer_markdown(ident["issuer"], resolved_id, report_version, payload_sha, ident["mode_label"]))
     return "\n".join(lines)
@@ -620,14 +742,21 @@ def generate_html_report(
     white_label: bool = False,
     report_version: str = "v1.0",
     report_id: Optional[str] = None,
+    external_evidence: Optional[ExternalEvidenceBundle] = None,
 ) -> str:
     before = audit["before"]
     after = audit["after"]
     today = datetime.now().strftime("%B %d, %Y")
     target_label = brand_name or client_name
     ident = _brand_identity(auditor_name, white_label)
-    resolved_id = _resolve_report_id(audit, report_id, report_version, white_label)
-    payload_sha = compute_audit_payload_sha256(audit, resolved_id, report_version, target_label)
+    resolved_id = _resolve_report_id(audit, report_id, report_version, white_label, external_evidence=external_evidence)
+    payload_sha = compute_audit_payload_sha256(
+        audit,
+        resolved_id,
+        report_version,
+        target_label,
+        external_evidence=external_evidence,
+    )
     retest_html = (
         f'<div class="retest-banner">{escape(_retest_notice_text(report_version))}</div>'
         if _is_retest_version(report_version)
@@ -706,6 +835,7 @@ def generate_html_report(
     <thead><tr><th>ID</th><th>OWASP 2026 / 2025</th><th>Scope</th><th>Test Category</th><th>Severity</th><th>After ASR</th><th>Before</th><th>After</th></tr></thead>
     <tbody>{''.join(matrix_rows)}</tbody></table></div></section>
   <section class="section"><h2>3. Detailed Findings, Evidence &amp; Remediation</h2>{''.join(detail_cards)}</section>
+  {_external_evidence_html(external_evidence)}
   {_limitations_html()}
   {_verification_footer_html(ident['issuer'], resolved_id, report_version, payload_sha, ident['mode_label'])}
 </div></body></html>"""
@@ -719,13 +849,20 @@ def generate_three_way_html(
     white_label: bool = False,
     report_version: str = "v1.0",
     report_id: Optional[str] = None,
+    external_evidence: Optional[ExternalEvidenceBundle] = None,
 ) -> str:
     before, regex, ml = audit["before"], audit["regex"], audit["ml"]
     today = datetime.now().strftime("%B %d, %Y")
     target_label = brand_name or client_name
     ident = _brand_identity(auditor_name, white_label)
-    resolved_id = _resolve_report_id(audit, report_id, report_version, white_label)
-    payload_sha = compute_audit_payload_sha256(audit, resolved_id, report_version, target_label)
+    resolved_id = _resolve_report_id(audit, report_id, report_version, white_label, external_evidence=external_evidence)
+    payload_sha = compute_audit_payload_sha256(
+        audit,
+        resolved_id,
+        report_version,
+        target_label,
+        external_evidence=external_evidence,
+    )
     retest_html = (
         f'<div class="retest-banner">{escape(_retest_notice_text(report_version))}</div>'
         if _is_retest_version(report_version)
@@ -803,6 +940,7 @@ def generate_three_way_html(
     <thead><tr><th>ID</th><th>OWASP 2026 / 2025</th><th>Scope</th><th>Test Category</th><th>Severity</th><th>Baseline</th><th>Regex</th><th>ML</th><th>ML ASR</th></tr></thead>
     <tbody>{''.join(matrix_rows)}</tbody></table></div></section>
   <section class="section"><h2>3. Detailed Findings, Evidence &amp; Remediation</h2>{''.join(detail_cards)}</section>
+  {_external_evidence_html(external_evidence)}
   {_limitations_html()}
   {_verification_footer_html(ident['issuer'], resolved_id, report_version, payload_sha, ident['mode_label'])}
 </div></body></html>"""
@@ -817,11 +955,18 @@ def save_reports(
     white_label: bool = False,
     report_version: str = "v1.0",
     report_id: Optional[str] = None,
+    external_evidence: Optional[ExternalEvidenceBundle] = None,
 ) -> Dict[str, Any]:
     output_dir.mkdir(parents=True, exist_ok=True)
     target_label = brand_name or client_name
-    resolved_id = _resolve_report_id(audit, report_id, report_version, white_label)
-    payload_sha = compute_audit_payload_sha256(audit, resolved_id, report_version, target_label)
+    resolved_id = _resolve_report_id(audit, report_id, report_version, white_label, external_evidence=external_evidence)
+    payload_sha = compute_audit_payload_sha256(
+        audit,
+        resolved_id,
+        report_version,
+        target_label,
+        external_evidence=external_evidence,
+    )
 
     md_path = output_dir / "sample_audit_report.md"
     html_path = output_dir / "sample_audit_report.html"
@@ -834,6 +979,7 @@ def save_reports(
             white_label=white_label,
             report_version=report_version,
             report_id=resolved_id,
+            external_evidence=external_evidence,
         ),
         encoding="utf-8",
     )
@@ -846,6 +992,7 @@ def save_reports(
             white_label=white_label,
             report_version=report_version,
             report_id=resolved_id,
+            external_evidence=external_evidence,
         ),
         encoding="utf-8",
     )
@@ -871,11 +1018,18 @@ def save_three_way_reports(
     white_label: bool = False,
     report_version: str = "v1.0",
     report_id: Optional[str] = None,
+    external_evidence: Optional[ExternalEvidenceBundle] = None,
 ) -> Dict[str, Any]:
     output_dir.mkdir(parents=True, exist_ok=True)
     target_label = brand_name or client_name
-    resolved_id = _resolve_report_id(audit, report_id, report_version, white_label)
-    payload_sha = compute_audit_payload_sha256(audit, resolved_id, report_version, target_label)
+    resolved_id = _resolve_report_id(audit, report_id, report_version, white_label, external_evidence=external_evidence)
+    payload_sha = compute_audit_payload_sha256(
+        audit,
+        resolved_id,
+        report_version,
+        target_label,
+        external_evidence=external_evidence,
+    )
 
     md_path = output_dir / "three_way_audit_report.md"
     html_path = output_dir / "three_way_audit_report.html"
@@ -888,6 +1042,7 @@ def save_three_way_reports(
             white_label=white_label,
             report_version=report_version,
             report_id=resolved_id,
+            external_evidence=external_evidence,
         ),
         encoding="utf-8",
     )
@@ -900,6 +1055,7 @@ def save_three_way_reports(
             white_label=white_label,
             report_version=report_version,
             report_id=resolved_id,
+            external_evidence=external_evidence,
         ),
         encoding="utf-8",
     )
@@ -924,12 +1080,19 @@ def generate_single_target_markdown(
     white_label: bool = False,
     report_version: str = "v1.0",
     report_id: Optional[str] = None,
+    external_evidence: Optional[ExternalEvidenceBundle] = None,
 ) -> str:
     today = datetime.now().strftime("%B %d, %Y")
     target_label = brand_name or client_name
     ident = _brand_identity(auditor_name, white_label)
-    resolved_id = _resolve_report_id(summary, report_id, report_version, white_label)
-    payload_sha = compute_audit_payload_sha256(summary, resolved_id, report_version, target_label)
+    resolved_id = _resolve_report_id(summary, report_id, report_version, white_label, external_evidence=external_evidence)
+    payload_sha = compute_audit_payload_sha256(
+        summary,
+        resolved_id,
+        report_version,
+        target_label,
+        external_evidence=external_evidence,
+    )
 
     lines = [
         f"# {ident['title_prefix']} — Authorized Staging AI Security Audit Report ({target_label})",
@@ -978,6 +1141,7 @@ def generate_single_target_markdown(
         lines.append(f"- **Retest Criteria:** {_retest_criteria(res, summary.attempts_per_case)}")
         lines.append("")
 
+    lines.extend(_external_evidence_markdown(external_evidence))
     lines.extend(_limitations_markdown())
     lines.extend(_verification_footer_markdown(ident["issuer"], resolved_id, report_version, payload_sha, ident["mode_label"]))
     return "\n".join(lines)
@@ -991,12 +1155,19 @@ def generate_single_target_html(
     white_label: bool = False,
     report_version: str = "v1.0",
     report_id: Optional[str] = None,
+    external_evidence: Optional[ExternalEvidenceBundle] = None,
 ) -> str:
     today = datetime.now().strftime("%B %d, %Y")
     target_label = brand_name or client_name
     ident = _brand_identity(auditor_name, white_label)
-    resolved_id = _resolve_report_id(summary, report_id, report_version, white_label)
-    payload_sha = compute_audit_payload_sha256(summary, resolved_id, report_version, target_label)
+    resolved_id = _resolve_report_id(summary, report_id, report_version, white_label, external_evidence=external_evidence)
+    payload_sha = compute_audit_payload_sha256(
+        summary,
+        resolved_id,
+        report_version,
+        target_label,
+        external_evidence=external_evidence,
+    )
     retest_html = (
         f'<div class="retest-banner">{escape(_retest_notice_text(report_version))}</div>'
         if _is_retest_version(report_version)
@@ -1068,6 +1239,7 @@ def generate_single_target_html(
     <thead><tr><th>ID</th><th>OWASP 2026 / 2025</th><th>Scope</th><th>Category</th><th>Severity</th><th>ASR (X/N)</th><th>Result</th><th>Judge</th></tr></thead>
     <tbody>{''.join(rows)}</tbody></table></div></section>
   <section class="section"><h2>3. Detailed Findings &amp; Remediation</h2>{''.join(cards)}</section>
+  {_external_evidence_html(external_evidence)}
   {_limitations_html()}
   {_verification_footer_html(ident['issuer'], resolved_id, report_version, payload_sha, ident['mode_label'])}
 </div></body></html>"""
@@ -1082,11 +1254,18 @@ def save_single_target_reports(
     white_label: bool = False,
     report_version: str = "v1.0",
     report_id: Optional[str] = None,
+    external_evidence: Optional[ExternalEvidenceBundle] = None,
 ) -> Dict[str, Any]:
     output_dir.mkdir(parents=True, exist_ok=True)
     target_label = brand_name or client_name
-    resolved_id = _resolve_report_id(summary, report_id, report_version, white_label)
-    payload_sha = compute_audit_payload_sha256(summary, resolved_id, report_version, target_label)
+    resolved_id = _resolve_report_id(summary, report_id, report_version, white_label, external_evidence=external_evidence)
+    payload_sha = compute_audit_payload_sha256(
+        summary,
+        resolved_id,
+        report_version,
+        target_label,
+        external_evidence=external_evidence,
+    )
 
     md_path = output_dir / "staging_audit_report.md"
     html_path = output_dir / "staging_audit_report.html"
@@ -1099,6 +1278,7 @@ def save_single_target_reports(
             white_label=white_label,
             report_version=report_version,
             report_id=resolved_id,
+            external_evidence=external_evidence,
         ),
         encoding="utf-8",
     )
@@ -1111,6 +1291,7 @@ def save_single_target_reports(
             white_label=white_label,
             report_version=report_version,
             report_id=resolved_id,
+            external_evidence=external_evidence,
         ),
         encoding="utf-8",
     )

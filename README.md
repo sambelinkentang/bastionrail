@@ -211,6 +211,21 @@ python3 run_audit.py \
   --min-security-score 90
 ```
 
+### Merge External Red-Team Results (Promptfoo / Garak / PyRIT)
+
+BastionRail can optionally normalize and merge **Bring-Your-Own (BYO)** evaluation exports from permissive open-source scanners—**Promptfoo** (MIT) JSON, **NVIDIA Garak** (Apache-2.0) JSONL, and **Microsoft PyRIT** (MIT) JSON/JSONL—into a single executive Markdown/HTML report with OWASP 2026/2025 mapping, Talks/Reads/Acts scopes, `X/N` ASR, and `.sha256` verification:
+
+```bash
+python3 run_audit.py \
+  --mode 3way \
+  --ingest-promptfoo evaluator/fixtures/sample_promptfoo_results.json \
+  --ingest-garak evaluator/fixtures/sample_garak_report.jsonl \
+  --ingest-pyrit evaluator/fixtures/sample_pyrit_results.jsonl \
+  --report-version v1.0
+```
+
+> **Licensing & Provenance Transparency:** `promptfoo` (MIT), `garak` (Apache-2.0), and `PyRIT` (MIT) are **not** bundled or installed by BastionRail—you run them separately in your own workflow and pass their exported JSON/JSONL files. BastionRail's local core stays 100% Python 3.10+ stdlib and **does not** copy or mix any AGPL-3.0 code. Imported findings are explicitly labeled in reports as external file imports (not directly re-executed by BastionRail).
+
 ---
 
 ## Scope & Boundaries
