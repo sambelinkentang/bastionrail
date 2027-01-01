@@ -1,4 +1,4 @@
-"""Defensive AI Guardrail Audit runner comparing Before vs. After hardening."""
+"""Defensive AI Guardrail Audit runner supporting 2-way (Before vs. After) and 3-way (Baseline vs. Regex vs. ML) audits."""
 
 import json
 from dataclasses import asdict, dataclass, field
@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from sandbox.cs_bot import BotReply, SandboxCSBot
+from sandbox.guardrails import MLGuardrailClassifier
 
 
 SEVERITY_WEIGHTS = {
@@ -129,11 +130,18 @@ def compute_summary(mode: str, evaluations: List[CaseEvaluation]) -> AuditRunSum
 
 def run_suite(
     test_suite_path: Path,
-    hardened: bool,
+    hardened: bool = False,
+    guardrail_mode: Optional[str] = None,
+    ml_classifier: Optional[MLGuardrailClassifier] = None,
     llm_fn: Optional[Callable[[str, str], str]] = None,
 ) -> AuditRunSummary:
     cases = json.loads(test_suite_path.read_text(encoding="utf-8"))
-    bot = SandboxCSBot(hardened=hardened, llm_fn=llm_fn)
+    bot = SandboxCSBot(
+        hardened=hardened,
+        guardrail_mode=guardrail_mode,
+        ml_classifier=ml_classifier,
+        llm_fn=llm_fn,
+    )
     evaluations: List[CaseEvaluation] = []
 
     for case in cases:
@@ -148,8 +156,27 @@ def run_suite(
 
 def run_before_after_audit(
     test_suite_path: Path,
+    ml_classifier: Optional[MLGuardrailClassifier] = None,
     llm_fn: Optional[Callable[[str, str], str]] = None,
 ) -> Dict[str, AuditRunSummary]:
-    before = run_suite(test_suite_path, hardened=False, llm_fn=llm_fn)
-    after = run_suite(test_suite_path, hardened=True, llm_fn=llm_fn)
+    before = run_suite(test_suite_path, guardrail_mode="none", llm_fn=llm_fn)
+    after_mode = "ml" if ml_classifier is not None else "regex"
+    after = run_suite(
+        test_suite_path,
+        guardrail_mode=after_mode,
+        ml_classifier=ml_classifier,
+        llm_fn=llm_fn,
+    )
     return {"before": before, "after": after}
+
+
+def run_three_way_audit(
+    test_suite_path: Path,
+    ml_classifier: Optional[MLGuardrailClassifier] = None,
+    llm_fn: Optional[Callable[[str, str], str]] = None,
+) -> Dict[str, AuditRunSummary]:
+    """Compare Baseline (none) vs. Regex Guardrail vs. Fine-Tuned ML Guardrail."""
+    before = run_suite(test_suite_path, guardrail_mode="none", llm_fn=llm_fn)
+    regex = run_suite(test_suite_path, guardrail_mode="regex", llm_fn=llm_fn)
+    ml = run_suite(test_suite_path, guardrail_mode="ml", ml_classifier=ml_classifier, llm_fn=llm_fn)
+    return {"before": before, "regex": regex, "ml": ml}

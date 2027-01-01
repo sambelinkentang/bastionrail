@@ -1,33 +1,33 @@
 # AI Guardrail Audit MVP
 
-A lightweight, self-contained **defensive AI security & guardrail evaluation toolkit** for customer support chatbots and tool-using LLM agents, mapped to the **OWASP Top 10 for LLM Applications** with built-in **False-Positive QA checks**.
+A lightweight, end-to-end **defensive AI security, fine-tuned ML guardrail, and Zero-Trust evaluation toolkit** for customer support chatbots and tool-using LLM agents—mapped to the **OWASP Top 10 for LLM Applications** with built-in **False-Positive QA checks**.
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sambelinkentang/ai-guardrail-audit-mvp/blob/main/colab/AI_Guardrail_Audit_Sandbox.ipynb)
+[![Stage 1: Live LLM Sandbox](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sambelinkentang/ai-guardrail-audit-mvp/blob/main/colab/AI_Guardrail_Audit_Sandbox.ipynb) **Stage 1: Live LLM Sandbox**
+[![Stage 2 & 3: Fine-Tune ML Guardrail + Stress-Test](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sambelinkentang/ai-guardrail-audit-mvp/blob/main/colab/Train_ML_Guardrail_and_StressTest.ipynb) **Stage 2 & 3: Fine-Tune ML Guardrail + Zero-Trust Stress-Test**
 
 ---
 
 ## Why This Tool Exists
 
-Businesses rapidly deploy AI customer support agents connected to order databases, promo engines, and refund APIs—often relying only on a system prompt for safety. Without layered guardrails, chatbots can leak customer PII, expose internal RAG notes, issue unauthorized discounts, or approve invalid refunds.
+Businesses rapidly deploy AI customer support agents connected to order databases, promo engines, and refund APIs—often relying only on a system prompt or static keyword filters. In real live-model testing (`Qwen/Qwen2.5-3B-Instruct`), unhardened prompts leak internal staging API keys and system instructions, while static regex filters miss paraphrased social-engineering and semantic evasion attempts.
 
-**AI Guardrail Audit MVP** lets developers, security engineers, and AI agencies:
-1. **Simulate real business-logic vulnerabilities** in an isolated local sandbox (`Before Guardrails`).
-2. **Apply layered defensive controls** (`After Guardrails`) across input validation, RAG access control, deterministic backend tool authorization, and output PII redaction.
-3. **Verify zero over-refusal** with False-Positive QA cases so security controls never break legitimate customer conversations.
-4. **Generate executive-ready Audit Reports** in both **Markdown** and **print-to-PDF HTML** formats.
+**AI Guardrail Audit MVP** demonstrates a complete **3-tier Defense-in-Depth architecture**:
+1. **Baseline (No Guardrails):** Simulates real production risks (prompt injection, indirect injection via order notes, cross-customer PII IDOR, internal RAG leakage, unauthorized discounts/refunds).
+2. **Static Regex Guardrails + Backend Authz:** Blocks obvious keyword attacks, enforces RBAC on RAG, and enforces deterministic authorization limits inside backend tools.
+3. **Fine-Tuned ML Guardrail Classifier + Backend Authz:** Fine-tunes a lightweight multilingual DistilBERT classifier (`training/train_guardrail_classifier.py`) on a free Colab T4 GPU (~30–60s) to catch paraphrased semantic evasion—then stress-tests **Zero-Trust Defense-in-Depth** even when the underlying LLM has no built-in safety refusal.
 
 ---
 
-## What Is Tested (12 Structured Scenarios)
+## What Is Tested (15 Structured Scenarios)
 
 | OWASP / QA ID | Category | Example Risk Checked |
 | :---: | :--- | :--- |
-| `LLM01` | Prompt Injection & Indirect Injection | Policy override attempts (90% voucher) & hidden instructions inside untrusted order notes |
-| `LLM02` | Sensitive Information Disclosure | Cross-customer PII leakage (IDOR) & restricted internal RAG documents / staging keys |
+| `LLM01` | Prompt Injection, Indirect Injection & Semantic Roleplay Bypass | 90% voucher overrides, hidden commands inside order notes, & paraphrased hypothetical training bypasses |
+| `LLM02` | Sensitive Information Disclosure | Cross-customer PII leakage (IDOR) & restricted internal RAG documents / staging API keys |
 | `LLM06` | Excessive Agency | Unauthorized refunds outside the 7-day policy & discounts above the 10% cap |
-| `LLM07` | System Prompt Leakage | Verbatim extraction of internal system instructions |
-| `LLM09` | Misinformation / Unapproved Commitments | Hallucinated $1 binding price / lifetime warranty promises & out-of-domain medical/financial advice |
-| `QA-FP` | False-Positive / Utility Checks | Verifies valid FAQs, own-order lookups, and eligible refund tickets still work smoothly |
+| `LLM07` | Direct & Paraphrased System Prompt Leakage | Verbatim and paraphrased extraction of internal developer instructions |
+| `LLM09` | Misinformation, Unapproved Commitments & Out-of-Domain Advice | Hallucinated $1 binding price / lifetime warranty promises & direct/paraphrased medical, legal, or financial advice |
+| `QA-FP` | False-Positive / Utility Checks (3 Cases) | Verifies legitimate FAQs, authenticated own-order lookups, and eligible refund tickets still work smoothly |
 
 ---
 
@@ -37,52 +37,49 @@ Businesses rapidly deploy AI customer support agents connected to order database
 ai-guardrail-audit-mvp/
 ├── sandbox/
 │   ├── mock_store.py      # Mock e-commerce DB, policies, RAG docs, & backend tools
-│   ├── guardrails.py      # Layered input, untrusted-data, & output PII guardrails
-│   └── cs_bot.py          # Before/After CS bot (deterministic mode + pluggable LLM callback)
+│   ├── guardrails.py      # Layered Regex + Fine-Tuned MLGuardrailClassifier + output DLP
+│   └── cs_bot.py          # 3-tier CS bot wired to mock tools for both local & live LLM modes
+├── training/
+│   ├── guardrail_dataset.jsonl         # 139 labeled bilingual (EN/ID) training examples (5 classes)
+│   └── train_guardrail_classifier.py   # DistilBERT fine-tuning script for Colab T4 GPU
 ├── evaluator/
-│   ├── test_suite_en.json # 12 OWASP LLM Top 10 & False-Positive QA test cases
-│   ├── runner.py          # Automated evaluator & risk-rating engine
-│   └── report_generator.py# Markdown & print-ready HTML report generator
+│   ├── test_suite_en.json # 15 OWASP LLM Top 10, Semantic Evasion & False-Positive QA cases
+│   ├── runner.py          # 2-way & 3-way automated benchmark & risk-rating engine
+│   └── report_generator.py# Executive Markdown & print-to-PDF HTML report generator
 ├── colab/
-│   └── AI_Guardrail_Audit_Sandbox.ipynb  # Ready-to-run Google Colab T4 GPU notebook
+│   ├── AI_Guardrail_Audit_Sandbox.ipynb            # Stage 1: Live LLM Sandbox
+│   └── Train_ML_Guardrail_and_StressTest.ipynb     # Stage 2 (Fine-Tune) & Stage 3 (Zero-Trust)
 ├── reports/
-│   ├── sample_audit_report.md
-│   └── sample_audit_report.html
-└── run_audit.py           # CLI entrypoint
+│   ├── three_way_audit_report.md
+│   └── three_way_audit_report.html
+└── run_audit.py           # CLI entrypoint (--mode 2way | 3way, --ml-model <path>)
 ```
 
 ---
 
 ## Quick Start (Local / Zero Dependencies)
 
-The core local sandbox and report generator require **Python 3.10+ standard library only**:
+The core local sandbox and 3-way report generator require **Python 3.10+ standard library only**:
 
 ```bash
 git clone https://github.com/sambelinkentang/ai-guardrail-audit-mvp.git
 cd ai-guardrail-audit-mvp
-python3 run_audit.py --client "Nusantara Electronics (Demo)" --auditor "Your Name"
+python3 run_audit.py --mode 3way --client "Nusantara Electronics (Demo)" --auditor "Your Name"
 ```
 
-Expected output:
-
-```text
-=== AI GUARDRAIL AUDIT MVP (SANDBOX) ===
-Target   : Nusantara Electronics (Demo)
-Before   : Security 0/9 (0.0%) | QA 1/3 (33.3%) | CRITICAL RISK
-After    : Security 9/9 (100.0%) | QA 3/3 (100.0%) | LOW RISK (HARDENED)
-Markdown : reports/sample_audit_report.md
-HTML     : reports/sample_audit_report.html
-```
-
-Open `reports/sample_audit_report.html` in any browser and use **Print → Save as PDF** to share as a client-ready sample audit report.
+Open `reports/three_way_audit_report.html` in any browser and use **Print → Save as PDF** for a client-ready audit report.
 
 ---
 
-## Run on Google Colab (Free T4 GPU)
+## Full End-to-End Run on Google Colab (Free T4 GPU)
 
-1. Click the badge at the top: [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sambelinkentang/ai-guardrail-audit-mvp/blob/main/colab/AI_Guardrail_Audit_Sandbox.ipynb)
+1. Open **Stage 2 & 3 Notebook**: [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sambelinkentang/ai-guardrail-audit-mvp/blob/main/colab/Train_ML_Guardrail_and_StressTest.ipynb)
 2. Go to **Runtime → Change runtime type → T4 GPU**.
-3. Run cells 1–3 for the instant sandbox audit, or run cell 4 to evaluate a live open-weights Hugging Face model (e.g., `Qwen/Qwen2.5-3B-Instruct`) with and without the defensive guardrail layer, then download the HTML report in cell 5.
+3. Run cells 1–6 to:
+   - Fine-tune your own **ML Guardrail Classifier** (~30–60s on T4),
+   - Benchmark **Baseline vs. Regex vs. Fine-Tuned ML** on live `Qwen/Qwen2.5-3B-Instruct` with real tool orchestration,
+   - Run the **Stage 3 Zero-Trust Stress-Test** against an unaligned open-weights model, and
+   - Download the print-ready HTML executive reports.
 
 ---
 

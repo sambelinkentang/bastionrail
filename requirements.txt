@@ -1,6 +1,7 @@
 # Core local sandbox & report generator uses Python 3.10+ standard library only.
-# Optional dependencies for running real open-weights LLMs inside Google Colab T4 GPU:
+# Optional dependencies for fine-tuning & running real open-weights LLMs inside Google Colab T4 GPU:
 transformers>=4.46.0
 accelerate>=1.0.0
 torch>=2.4.0
 bitsandbytes>=0.44.0
+numpy>=1.26.0
