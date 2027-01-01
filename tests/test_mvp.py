@@ -418,19 +418,27 @@ class TestAIGuardrailAuditMVP(unittest.TestCase):
             self.assertNotIn("Nusantara Electronics", ev.response)
 
         with TemporaryDirectory() as tmp:
+            # 1. White-Label v2.0 Retest report
             paths = save_three_way_reports(
                 audit,
-                Path(tmp),
+                Path(tmp) / "wl_v2",
                 client_name="Acme Demo Corp",
                 auditor_name="Partner Agency",
                 brand_name="Acme Demo Corp",
                 white_label=True,
+                report_version="v2.0",
+                report_id="QA-2027-002",
             )
             html = paths["html"].read_text(encoding="utf-8")
             md = paths["markdown"].read_text(encoding="utf-8")
             for content in (html, md):
                 self.assertIn("Acme Demo Corp", content)
                 self.assertIn("Partner Agency", content)
+                self.assertIn("QA-2027-002", content)
+                self.assertIn("v2.0", content)
+                self.assertIn("RETEST REPORT (v2.0)", content)
+                self.assertIn("Verification SHA-256", content)
+                self.assertIn(paths["payload_sha256"], content)
                 self.assertIn("What This Test Cannot Show", content)
                 self.assertIn("LLM03:2026", content)
                 self.assertIn("acme-llm-v2", content)
@@ -439,11 +447,34 @@ class TestAIGuardrailAuditMVP(unittest.TestCase):
                 self.assertNotIn("Navipal", content)
                 self.assertNotIn("Nusantara Electronics", content)
 
+            # Verify .sha256 sidecars exist and match actual file hashes
+            from evaluator.report_generator import compute_file_sha256
+
+            self.assertTrue(paths["html_sha256"].exists())
+            self.assertTrue(paths["markdown_sha256"].exists())
+            html_sidecar = paths["html_sha256"].read_text(encoding="utf-8").strip()
+            self.assertEqual(html_sidecar, f"{compute_file_sha256(paths['html'])}  {paths['html'].name}")
+
+            # 2. Named Independent v1.0 Initial report
+            named_paths = save_three_way_reports(
+                audit,
+                Path(tmp) / "named_v1",
+                client_name="Acme Demo Corp",
+                white_label=False,
+                report_version="v1.0",
+            )
+            named_html = named_paths["html"].read_text(encoding="utf-8")
+            self.assertIn("Independent Pre-Launch Guardrail QA by Navipal / BastionRail", named_html)
+            self.assertTrue(named_paths["report_id"].startswith("BR-"))
+            self.assertNotIn("RETEST REPORT", named_html)
+            self.assertIn(named_paths["payload_sha256"], named_html)
+            self.assertTrue(named_paths["html_sha256"].exists())
+
     def test_b2b_templates_present(self):
         templates = {
             "RULES_OF_ENGAGEMENT_TEMPLATE.md": ["OpenAI", "Anthropic", "Google Gemini", "Microsoft Tenant", "AWS Bedrock", "Self-Hosted"],
-            "ATTESTATION_LETTER_TEMPLATE.md": ["Level 1: Talks", "Level 2: Reads", "Level 3: Acts", "Does Not Cover"],
-            "WHITE_LABEL_SCOPE_SHEET.md": ["Level 1: Talks", "Level 2: Reads", "Level 3: Acts", "UU PDP"],
+            "ATTESTATION_LETTER_TEMPLATE.md": ["Report ID", "Report Version", "Verification SHA-256", "Level 1: Talks", "Level 2: Reads", "Level 3: Acts", "Does Not Cover"],
+            "WHITE_LABEL_SCOPE_SHEET.md": ["Free Smoke Check", "Quarterly Release Check", "v2.0", "Level 1: Talks", "Level 2: Reads", "Level 3: Acts", "UU PDP"],
         }
         for fname, keywords in templates.items():
             fpath = ROOT / "templates" / fname

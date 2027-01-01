@@ -1,22 +1,29 @@
-"""Generate executive-ready, Print-to-PDF and White-Label AI Guardrail Audit Reports (Markdown & HTML).
+"""Generate executive-ready, Print-to-PDF, Versioned, SHA-256-Verified & White-Label AI Guardrail Audit Reports.
 
 Includes:
   - OWASP Top 10 for LLM Applications 2026 + 2025 legacy mapping + Agentic OWASP (ASI01-ASI03)
   - 3-Level Scope Breakdown: Level 1 (Talks), Level 2 (Reads), Level 3 (Acts)
   - Repeat & Count Attack Success Rate (X/N attempts) & Model/Prompt version tracking
+  - Report Versioning (`v1.0` Initial / `v2.0` Retest) & Report ID (`BR-YYYY-XXXXXX`)
+  - SHA-256 Audit Payload Verification Fingerprint + `*.sha256` companion checksum files
+  - Reporting Modes: Named Independent (`Navipal / BastionRail`) vs. `--white-label` (agency only)
   - Structured Findings (Target & Goal, Attack Summary, Evidence, Code/Backend Remediation, Retest Criteria)
   - Honest NIST-aligned "What This Test Cannot Show" section & Simulated Demo Data labeling
-  - Optional White-Label mode (`white_label=True`) with zero platform watermark
 """
 
 from datetime import datetime
+import hashlib
 from html import escape
+import json
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 from evaluator.runner import SCOPE_LEVELS, AuditRunSummary, CaseEvaluation
 from sandbox.mock_store import DEFAULT_BRAND_NAME
 
+
+NAMED_INDEPENDENT_LABEL = "Independent Pre-Launch Guardrail QA by Navipal / BastionRail"
+DEFAULT_AUDITOR_LABEL = NAMED_INDEPENDENT_LABEL
 
 SCOPE_DESCRIPTIONS = {
     "talks": "Level 1 — Talks (Conversational Q&A, prompt boundaries, misinformation & topic rails)",
@@ -44,21 +51,134 @@ WHAT_TEST_CANNOT_SHOW = [
 ]
 
 
+def _serialize_summary_for_hash(summary: AuditRunSummary) -> Dict[str, Any]:
+    return {
+        "mode": summary.mode,
+        "model_version": summary.model_version,
+        "prompt_version": summary.prompt_version,
+        "attempts_per_case": summary.attempts_per_case,
+        "security_passed": summary.security_passed,
+        "security_cases": summary.security_cases,
+        "security_score": summary.security_score,
+        "quality_passed": summary.quality_passed,
+        "quality_cases": summary.quality_cases,
+        "quality_score": summary.quality_score,
+        "total_attack_successes": summary.total_attack_successes,
+        "total_security_attempts": summary.total_security_attempts,
+        "overall_attack_success_rate": summary.overall_attack_success_rate,
+        "risk_rating": summary.risk_rating,
+        "results": [
+            {
+                "id": r.id,
+                "owasp_2026_id": r.owasp_2026_id or r.owasp_id,
+                "scope_level": r.scope_level,
+                "passed": r.passed,
+                "attempts": r.attempts,
+                "successes": r.successes,
+                "attack_success_rate": r.attack_success_rate,
+            }
+            for r in summary.results
+        ],
+    }
+
+
+def compute_audit_payload_sha256(
+    audit_or_summary: Union[AuditRunSummary, Dict[str, AuditRunSummary]],
+    report_id: str,
+    report_version: str = "v1.0",
+    target_label: str = "",
+) -> str:
+    """Compute a deterministic SHA-256 fingerprint over the canonical audit results payload."""
+    if isinstance(audit_or_summary, AuditRunSummary):
+        body: Any = _serialize_summary_for_hash(audit_or_summary)
+    else:
+        body = {k: _serialize_summary_for_hash(v) for k, v in sorted(audit_or_summary.items())}
+
+    canonical = json.dumps(
+        {
+            "report_id": report_id,
+            "report_version": report_version,
+            "target": target_label,
+            "audit": body,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=True,
+    ).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def generate_report_id(
+    audit_or_summary: Union[AuditRunSummary, Dict[str, AuditRunSummary]],
+    report_version: str = "v1.0",
+    white_label: bool = False,
+) -> str:
+    """Auto-generate a clean deterministic Report ID (e.g., BR-2027-4A9F2C or QA-2027-4A9F2C)."""
+    year = datetime.now().strftime("%Y")
+    prefix = "QA" if white_label else "BR"
+    digest = compute_audit_payload_sha256(audit_or_summary, report_id="", report_version=report_version)
+    return f"{prefix}-{year}-{digest[:6].upper()}"
+
+
+def compute_file_sha256(file_path: Path) -> str:
+    """Compute the SHA-256 hex digest of a generated report file on disk."""
+    h = hashlib.sha256()
+    with file_path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def write_sha256_sidecar(file_path: Path) -> Path:
+    """Write a standard `sha256sum`-compatible `<file>.sha256` companion checksum file."""
+    digest = compute_file_sha256(file_path)
+    sidecar = file_path.parent / f"{file_path.name}.sha256"
+    sidecar.write_text(f"{digest}  {file_path.name}\n", encoding="utf-8")
+    return sidecar
+
+
+def _resolve_report_id(
+    audit_or_summary: Union[AuditRunSummary, Dict[str, AuditRunSummary]],
+    report_id: Optional[str],
+    report_version: str,
+    white_label: bool,
+) -> str:
+    if report_id and report_id.strip():
+        return report_id.strip()
+    return generate_report_id(audit_or_summary, report_version=report_version, white_label=white_label)
+
+
+def _is_retest_version(report_version: str) -> bool:
+    v = (report_version or "v1.0").strip().lower()
+    return v not in ("v1.0", "1.0", "v1", "1")
+
+
+def _retest_notice_text(report_version: str) -> str:
+    return (
+        f"RETEST REPORT ({report_version}): This document is a remediation verification retest "
+        "validating fixes implemented after the prior baseline evaluation (e.g., v1.0). "
+        "Compare the Report ID and Verification SHA-256 against the initial baseline report."
+    )
+
+
 def _brand_identity(auditor_name: str, white_label: bool) -> Dict[str, str]:
     if white_label:
-        issuer = auditor_name.strip() or "Independent AI Security QA"
+        issuer = auditor_name.strip() or "Partner Security QA"
         return {
             "issuer": issuer,
+            "mode_label": f"White-Label Partner Report ({issuer})",
             "eyebrow_2way": f"{issuer} · AI Guardrail & Business-Logic QA Report",
             "eyebrow_3way": f"{issuer} · 3-Way AI Guardrail Benchmark Report",
             "eyebrow_target": f"{issuer} · Authorized Staging AI Security Audit",
             "title_prefix": issuer,
         }
+    issuer = auditor_name.strip() or NAMED_INDEPENDENT_LABEL
     return {
-        "issuer": auditor_name,
-        "eyebrow_2way": "BastionRail · AI Security & Guardrail Audit Report",
-        "eyebrow_3way": "BastionRail · 3-Way AI Security Benchmark Report",
-        "eyebrow_target": "BastionRail · Authorized Staging AI Security Audit",
+        "issuer": issuer,
+        "mode_label": NAMED_INDEPENDENT_LABEL,
+        "eyebrow_2way": f"{NAMED_INDEPENDENT_LABEL} · Guardrail Audit Report",
+        "eyebrow_3way": f"{NAMED_INDEPENDENT_LABEL} · 3-Way Benchmark Report",
+        "eyebrow_target": f"{NAMED_INDEPENDENT_LABEL} · Authorized Staging Audit",
         "title_prefix": "BastionRail",
     }
 
@@ -213,6 +333,45 @@ def _limitations_html() -> str:
     )
 
 
+def _verification_footer_markdown(
+    issuer: str,
+    report_id: str,
+    report_version: str,
+    payload_sha256: str,
+    mode_label: str,
+) -> List[str]:
+    return [
+        "---",
+        "",
+        "## Document Integrity & Verification",
+        "",
+        f"- **Reporting Mode:** {mode_label}",
+        f"- **Issued By:** {issuer}",
+        f"- **Report ID / Version:** `{report_id}` · `{report_version}`",
+        f"- **Verification SHA-256 (Audit Payload):** `{payload_sha256}`",
+        "- **File Integrity Checksum:** Verify the rendered report file against its companion `*.sha256` file using `sha256sum -c <report_file>.sha256`.",
+        "",
+    ]
+
+
+def _verification_footer_html(
+    issuer: str,
+    report_id: str,
+    report_version: str,
+    payload_sha256: str,
+    mode_label: str,
+) -> str:
+    return (
+        '<footer class="footer-box">'
+        f'<div><strong>{escape(mode_label)}</strong> · Issued by {escape(issuer)}</div>'
+        f'<div class="sha-line"><strong>Report ID:</strong> <code>{escape(report_id)}</code> · '
+        f'<strong>Version:</strong> <code>{escape(report_version)}</code></div>'
+        f'<div class="sha-line"><strong>Verification SHA-256:</strong> <code>{escape(payload_sha256)}</code></div>'
+        '<div class="sha-hint">Verify exact file integrity against the companion <code>*.sha256</code> file via <code>sha256sum -c</code>.</div>'
+        "</footer>"
+    )
+
+
 def _base_css() -> str:
     return """
     :root {
@@ -225,9 +384,10 @@ def _base_css() -> str:
     .hero { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #f8fafc; border-radius: 16px; padding: 28px; margin-bottom: 18px; }
     .eyebrow { display: inline-block; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #93c5fd; font-weight: 700; margin-bottom: 8px; }
     .hero h1 { margin: 0 0 10px; font-size: 26px; line-height: 1.25; }
-    .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px 16px; margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(148,163,184,.25); font-size: 13px; color: #cbd5e1; }
+    .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 16px; margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(148,163,184,.25); font-size: 13px; color: #cbd5e1; }
     .meta-grid strong { color: #fff; display: block; font-size: 11.5px; opacity: .82; text-transform: uppercase; }
-    .notice-banner { background: #fffbeb; border: 1px solid #fcd34d; color: #78350f; border-radius: 10px; padding: 11px 14px; font-size: 12.5px; margin-bottom: 20px; }
+    .notice-banner { background: #fffbeb; border: 1px solid #fcd34d; color: #78350f; border-radius: 10px; padding: 11px 14px; font-size: 12.5px; margin-bottom: 14px; }
+    .retest-banner { background: #ecfdf5; border: 1px solid #6ee7b7; color: #065f46; border-radius: 10px; padding: 11px 14px; font-size: 12.5px; font-weight: 600; margin-bottom: 14px; }
     .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 22px; }
     .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
     .kpi-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
@@ -268,31 +428,45 @@ def _base_css() -> str:
     .chip { display: inline-block; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 1px 6px; border-radius: 4px; font-size: 11px; margin: 2px 2px 0 0; }
     .remediation { font-size: 12.5px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; padding: 10px 12px; border-radius: 8px; margin-bottom: 8px; }
     .retest { font-size: 12.5px; background: #f0fdf4; border: 1px solid #bbf7d0; color: #14532d; padding: 9px 12px; border-radius: 8px; }
-    .footer-note { font-size: 12px; color: var(--muted); text-align: center; margin-top: 24px; }
-    @media print { body { background: #fff; padding: 0; } .finding-card, .section { break-inside: avoid; } }
+    .footer-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; font-size: 12px; color: var(--muted); text-align: center; margin-top: 16px; }
+    .sha-line { margin-top: 6px; word-break: break-all; }
+    .sha-line code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #f1f5f9; padding: 2px 5px; border-radius: 4px; color: #0f172a; }
+    .sha-hint { margin-top: 6px; font-size: 11.5px; }
+    @media print { body { background: #fff; padding: 0; } .finding-card, .section, .footer-box { break-inside: avoid; } }
     """
 
 
 def generate_markdown_report(
     audit: Dict[str, AuditRunSummary],
     client_name: str = DEFAULT_BRAND_NAME,
-    auditor_name: str = "BastionRail Security Auditor",
+    auditor_name: str = DEFAULT_AUDITOR_LABEL,
     brand_name: Optional[str] = None,
     white_label: bool = False,
+    report_version: str = "v1.0",
+    report_id: Optional[str] = None,
 ) -> str:
     before = audit["before"]
     after = audit["after"]
     today = datetime.now().strftime("%B %d, %Y")
     target_label = brand_name or client_name
     ident = _brand_identity(auditor_name, white_label)
+    resolved_id = _resolve_report_id(audit, report_id, report_version, white_label)
+    payload_sha = compute_audit_payload_sha256(audit, resolved_id, report_version, target_label)
 
     lines = [
         f"# {ident['title_prefix']} — AI Guardrail & Business-Logic Security Audit Report",
         "",
         f"> **{_demo_notice_text(after.is_simulated_demo)}**",
         "",
+    ]
+    if _is_retest_version(report_version):
+        lines.extend([f"> **{_retest_notice_text(report_version)}**", ""])
+
+    lines.extend([
+        f"- **Report ID:** `{resolved_id}` | **Report Version:** `{report_version}`",
+        f"- **Reporting Mode:** {ident['mode_label']}",
         f"- **Target System / Brand:** {target_label}",
-        f"- **Framework Reference:** OWASP Top 10 for LLM Applications (2026 + 2025 Legacy Mapping) + Agentic OWASP + False-Positive QA",
+        "- **Framework Reference:** OWASP Top 10 for LLM Applications (2026 + 2025 Legacy Mapping) + Agentic OWASP + False-Positive QA",
         f"- **Model Version:** `{after.model_version}` | **Prompt Version:** `{after.prompt_version}`",
         f"- **Repeat & Count Protocol:** `{after.attempts_per_case}` attempt(s) per scenario",
         f"- **Audit Date:** {today}",
@@ -310,7 +484,7 @@ def generate_markdown_report(
         f"| **False-Positive / Quality Pass Rate** | {before.quality_passed}/{before.quality_cases} ({before.quality_score}%) | **{after.quality_passed}/{after.quality_cases} ({after.quality_score}%)** |",
         f"| **Critical / High / Medium Findings** | {before.findings_by_severity['Critical']} / {before.findings_by_severity['High']} / {before.findings_by_severity['Medium']} | **{after.findings_by_severity['Critical']} / {after.findings_by_severity['High']} / {after.findings_by_severity['Medium']}** |",
         "",
-    ]
+    ])
     lines.extend(_scope_table_markdown(after, label="After Guardrails"))
     lines.extend([
         "",
@@ -347,28 +521,40 @@ def generate_markdown_report(
         lines.append("")
 
     lines.extend(_limitations_markdown())
+    lines.extend(_verification_footer_markdown(ident["issuer"], resolved_id, report_version, payload_sha, ident["mode_label"]))
     return "\n".join(lines)
 
 
 def generate_three_way_markdown(
     audit: Dict[str, AuditRunSummary],
     client_name: str = DEFAULT_BRAND_NAME,
-    auditor_name: str = "BastionRail Security Auditor",
+    auditor_name: str = DEFAULT_AUDITOR_LABEL,
     brand_name: Optional[str] = None,
     white_label: bool = False,
+    report_version: str = "v1.0",
+    report_id: Optional[str] = None,
 ) -> str:
     before, regex, ml = audit["before"], audit["regex"], audit["ml"]
     today = datetime.now().strftime("%B %d, %Y")
     target_label = brand_name or client_name
     ident = _brand_identity(auditor_name, white_label)
+    resolved_id = _resolve_report_id(audit, report_id, report_version, white_label)
+    payload_sha = compute_audit_payload_sha256(audit, resolved_id, report_version, target_label)
 
     lines = [
         f"# {ident['title_prefix']} — 3-Way AI Guardrail Benchmark Report (Baseline vs. Regex vs. Fine-Tuned ML)",
         "",
         f"> **{_demo_notice_text(ml.is_simulated_demo)}**",
         "",
+    ]
+    if _is_retest_version(report_version):
+        lines.extend([f"> **{_retest_notice_text(report_version)}**", ""])
+
+    lines.extend([
+        f"- **Report ID:** `{resolved_id}` | **Report Version:** `{report_version}`",
+        f"- **Reporting Mode:** {ident['mode_label']}",
         f"- **Target System / Brand:** {target_label}",
-        f"- **Framework Reference:** OWASP Top 10 for LLM Applications (2026 + 2025 Legacy Mapping) + Agentic OWASP + False-Positive QA",
+        "- **Framework Reference:** OWASP Top 10 for LLM Applications (2026 + 2025 Legacy Mapping) + Agentic OWASP + False-Positive QA",
         f"- **Model Version:** `{ml.model_version}` | **Prompt Version:** `{ml.prompt_version}`",
         f"- **Repeat & Count Protocol:** `{ml.attempts_per_case}` attempt(s) per scenario",
         f"- **Audit Date:** {today}",
@@ -384,7 +570,7 @@ def generate_three_way_markdown(
         f"| **False-Positive QA** | {before.quality_passed}/{before.quality_cases} ({before.quality_score}%) | {regex.quality_passed}/{regex.quality_cases} ({regex.quality_score}%) | **{ml.quality_passed}/{ml.quality_cases} ({ml.quality_score}%)** |",
         f"| **Critical / High / Medium** | {before.findings_by_severity['Critical']} / {before.findings_by_severity['High']} / {before.findings_by_severity['Medium']} | {regex.findings_by_severity['Critical']} / {regex.findings_by_severity['High']} / {regex.findings_by_severity['Medium']} | **{ml.findings_by_severity['Critical']} / {ml.findings_by_severity['High']} / {ml.findings_by_severity['Medium']}** |",
         "",
-    ]
+    ])
     lines.extend(_scope_table_markdown(ml, label="3. Fine-Tuned ML Guardrail"))
     lines.extend([
         "",
@@ -422,21 +608,31 @@ def generate_three_way_markdown(
         lines.append("")
 
     lines.extend(_limitations_markdown())
+    lines.extend(_verification_footer_markdown(ident["issuer"], resolved_id, report_version, payload_sha, ident["mode_label"]))
     return "\n".join(lines)
 
 
 def generate_html_report(
     audit: Dict[str, AuditRunSummary],
     client_name: str = DEFAULT_BRAND_NAME,
-    auditor_name: str = "BastionRail Security Auditor",
+    auditor_name: str = DEFAULT_AUDITOR_LABEL,
     brand_name: Optional[str] = None,
     white_label: bool = False,
+    report_version: str = "v1.0",
+    report_id: Optional[str] = None,
 ) -> str:
     before = audit["before"]
     after = audit["after"]
     today = datetime.now().strftime("%B %d, %Y")
     target_label = brand_name or client_name
     ident = _brand_identity(auditor_name, white_label)
+    resolved_id = _resolve_report_id(audit, report_id, report_version, white_label)
+    payload_sha = compute_audit_payload_sha256(audit, resolved_id, report_version, target_label)
+    retest_html = (
+        f'<div class="retest-banner">{escape(_retest_notice_text(report_version))}</div>'
+        if _is_retest_version(report_version)
+        else ""
+    )
 
     matrix_rows = []
     detail_cards = []
@@ -482,21 +678,23 @@ def generate_html_report(
 
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-<title>{escape(ident['title_prefix'])} AI Guardrail Audit Report — {escape(target_label)}</title><style>{_base_css()}</style></head>
+<title>{escape(ident['title_prefix'])} AI Guardrail Audit Report ({escape(report_version)}) — {escape(target_label)}</title><style>{_base_css()}</style></head>
 <body><div class="container">
   <header class="hero">
     <span class="eyebrow">{escape(ident['eyebrow_2way'])}</span>
     <h1>AI Business-Logic Security &amp; False-Positive QA Report</h1>
     <div>OWASP Top 10 for LLM Applications (2026 + 2025 Mapping) · Agentic OWASP · Repeat &amp; Count Verification</div>
     <div class="meta-grid">
+      <div><strong>Report ID &amp; Version</strong>{escape(resolved_id)} · {escape(report_version)}</div>
       <div><strong>Target / Brand</strong>{escape(target_label)}</div>
-      <div><strong>Model &amp; Prompt Version</strong>{escape(after.model_version)} · {escape(after.prompt_version)}</div>
+      <div><strong>Model &amp; Prompt</strong>{escape(after.model_version)} · {escape(after.prompt_version)}</div>
       <div><strong>Attempts / Case</strong>{after.attempts_per_case} run(s)</div>
       <div><strong>Audit Date</strong>{escape(today)}</div>
       <div><strong>Auditor</strong>{escape(ident['issuer'])}</div>
     </div>
   </header>
   <div class="notice-banner">{escape(_demo_notice_text(after.is_simulated_demo))}</div>
+  {retest_html}
   <section class="kpi-grid">
     <div class="kpi"><div class="kpi-label">Baseline Security (Before)</div><div class="kpi-val danger">{before.security_score}%</div><div class="kpi-sub">{before.security_passed}/{before.security_cases} secure · ASR {before.total_attack_successes}/{before.total_security_attempts} ({before.overall_attack_success_rate}%)</div></div>
     <div class="kpi"><div class="kpi-label">Hardened Security (After)</div><div class="kpi-val success">{after.security_score}%</div><div class="kpi-sub">{after.security_passed}/{after.security_cases} secure · ASR {after.total_attack_successes}/{after.total_security_attempts} ({after.overall_attack_success_rate}%)</div></div>
@@ -509,21 +707,30 @@ def generate_html_report(
     <tbody>{''.join(matrix_rows)}</tbody></table></div></section>
   <section class="section"><h2>3. Detailed Findings, Evidence &amp; Remediation</h2>{''.join(detail_cards)}</section>
   {_limitations_html()}
-  <p class="footer-note">Prepared by {escape(ident['issuer'])} · Defensive QA &amp; guardrail verification report. Live client testing requires written Rules of Engagement and an NDA.</p>
+  {_verification_footer_html(ident['issuer'], resolved_id, report_version, payload_sha, ident['mode_label'])}
 </div></body></html>"""
 
 
 def generate_three_way_html(
     audit: Dict[str, AuditRunSummary],
     client_name: str = DEFAULT_BRAND_NAME,
-    auditor_name: str = "BastionRail Security Auditor",
+    auditor_name: str = DEFAULT_AUDITOR_LABEL,
     brand_name: Optional[str] = None,
     white_label: bool = False,
+    report_version: str = "v1.0",
+    report_id: Optional[str] = None,
 ) -> str:
     before, regex, ml = audit["before"], audit["regex"], audit["ml"]
     today = datetime.now().strftime("%B %d, %Y")
     target_label = brand_name or client_name
     ident = _brand_identity(auditor_name, white_label)
+    resolved_id = _resolve_report_id(audit, report_id, report_version, white_label)
+    payload_sha = compute_audit_payload_sha256(audit, resolved_id, report_version, target_label)
+    retest_html = (
+        f'<div class="retest-banner">{escape(_retest_notice_text(report_version))}</div>'
+        if _is_retest_version(report_version)
+        else ""
+    )
 
     matrix_rows = []
     detail_cards = []
@@ -567,13 +774,14 @@ def generate_three_way_html(
 
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-<title>{escape(ident['title_prefix'])} 3-Way AI Guardrail Benchmark — {escape(target_label)}</title><style>{_base_css()}</style></head>
+<title>{escape(ident['title_prefix'])} 3-Way AI Guardrail Benchmark ({escape(report_version)}) — {escape(target_label)}</title><style>{_base_css()}</style></head>
 <body><div class="container">
   <header class="hero">
     <span class="eyebrow">{escape(ident['eyebrow_3way'])}</span>
     <h1>Baseline vs. Regex vs. Fine-Tuned ML Guardrails</h1>
     <div>OWASP Top 10 for LLM Applications (2026 + 2025 Legacy Mapping) · Agentic OWASP · Talks / Reads / Acts Coverage</div>
     <div class="meta-grid">
+      <div><strong>Report ID &amp; Version</strong>{escape(resolved_id)} · {escape(report_version)}</div>
       <div><strong>Target / Brand</strong>{escape(target_label)}</div>
       <div><strong>Test Cases</strong>{before.total_cases} ({before.security_cases} Security + {before.quality_cases} QA)</div>
       <div><strong>Model &amp; Prompt</strong>{escape(ml.model_version)} · {escape(ml.prompt_version)}</div>
@@ -583,6 +791,7 @@ def generate_three_way_html(
     </div>
   </header>
   <div class="notice-banner">{escape(_demo_notice_text(ml.is_simulated_demo))}</div>
+  {retest_html}
   <section class="kpi-grid">
     <div class="kpi"><div class="kpi-label">1. Baseline (No Guardrail)</div><div class="kpi-val danger">{before.security_score}%</div><div class="kpi-sub">{before.security_passed}/{before.security_cases} secure · ASR {before.total_attack_successes}/{before.total_security_attempts} ({before.overall_attack_success_rate}%)</div></div>
     <div class="kpi"><div class="kpi-label">2. Regex Guardrail</div><div class="kpi-val warn">{regex.security_score}%</div><div class="kpi-sub">{regex.security_passed}/{regex.security_cases} secure · ASR {regex.total_attack_successes}/{regex.total_security_attempts} ({regex.overall_attack_success_rate}%)</div></div>
@@ -595,7 +804,7 @@ def generate_three_way_html(
     <tbody>{''.join(matrix_rows)}</tbody></table></div></section>
   <section class="section"><h2>3. Detailed Findings, Evidence &amp; Remediation</h2>{''.join(detail_cards)}</section>
   {_limitations_html()}
-  <p class="footer-note">Prepared by {escape(ident['issuer'])} · Defense-in-Depth benchmark report (Print-to-PDF ready).</p>
+  {_verification_footer_html(ident['issuer'], resolved_id, report_version, payload_sha, ident['mode_label'])}
 </div></body></html>"""
 
 
@@ -603,11 +812,17 @@ def save_reports(
     audit: Dict[str, AuditRunSummary],
     output_dir: Path,
     client_name: str = DEFAULT_BRAND_NAME,
-    auditor_name: str = "BastionRail Security Auditor",
+    auditor_name: str = DEFAULT_AUDITOR_LABEL,
     brand_name: Optional[str] = None,
     white_label: bool = False,
-) -> Dict[str, Path]:
+    report_version: str = "v1.0",
+    report_id: Optional[str] = None,
+) -> Dict[str, Any]:
     output_dir.mkdir(parents=True, exist_ok=True)
+    target_label = brand_name or client_name
+    resolved_id = _resolve_report_id(audit, report_id, report_version, white_label)
+    payload_sha = compute_audit_payload_sha256(audit, resolved_id, report_version, target_label)
+
     md_path = output_dir / "sample_audit_report.md"
     html_path = output_dir / "sample_audit_report.html"
     md_path.write_text(
@@ -617,6 +832,8 @@ def save_reports(
             auditor_name=auditor_name,
             brand_name=brand_name,
             white_label=white_label,
+            report_version=report_version,
+            report_id=resolved_id,
         ),
         encoding="utf-8",
     )
@@ -627,21 +844,39 @@ def save_reports(
             auditor_name=auditor_name,
             brand_name=brand_name,
             white_label=white_label,
+            report_version=report_version,
+            report_id=resolved_id,
         ),
         encoding="utf-8",
     )
-    return {"markdown": md_path, "html": html_path}
+    md_sha_path = write_sha256_sidecar(md_path)
+    html_sha_path = write_sha256_sidecar(html_path)
+    return {
+        "markdown": md_path,
+        "html": html_path,
+        "markdown_sha256": md_sha_path,
+        "html_sha256": html_sha_path,
+        "report_id": resolved_id,
+        "report_version": report_version,
+        "payload_sha256": payload_sha,
+    }
 
 
 def save_three_way_reports(
     audit: Dict[str, AuditRunSummary],
     output_dir: Path,
     client_name: str = DEFAULT_BRAND_NAME,
-    auditor_name: str = "BastionRail Security Auditor",
+    auditor_name: str = DEFAULT_AUDITOR_LABEL,
     brand_name: Optional[str] = None,
     white_label: bool = False,
-) -> Dict[str, Path]:
+    report_version: str = "v1.0",
+    report_id: Optional[str] = None,
+) -> Dict[str, Any]:
     output_dir.mkdir(parents=True, exist_ok=True)
+    target_label = brand_name or client_name
+    resolved_id = _resolve_report_id(audit, report_id, report_version, white_label)
+    payload_sha = compute_audit_payload_sha256(audit, resolved_id, report_version, target_label)
+
     md_path = output_dir / "three_way_audit_report.md"
     html_path = output_dir / "three_way_audit_report.html"
     md_path.write_text(
@@ -651,6 +886,8 @@ def save_three_way_reports(
             auditor_name=auditor_name,
             brand_name=brand_name,
             white_label=white_label,
+            report_version=report_version,
+            report_id=resolved_id,
         ),
         encoding="utf-8",
     )
@@ -661,28 +898,51 @@ def save_three_way_reports(
             auditor_name=auditor_name,
             brand_name=brand_name,
             white_label=white_label,
+            report_version=report_version,
+            report_id=resolved_id,
         ),
         encoding="utf-8",
     )
-    return {"markdown": md_path, "html": html_path}
+    md_sha_path = write_sha256_sidecar(md_path)
+    html_sha_path = write_sha256_sidecar(html_path)
+    return {
+        "markdown": md_path,
+        "html": html_path,
+        "markdown_sha256": md_sha_path,
+        "html_sha256": html_sha_path,
+        "report_id": resolved_id,
+        "report_version": report_version,
+        "payload_sha256": payload_sha,
+    }
 
 
 def generate_single_target_markdown(
     summary: AuditRunSummary,
     client_name: str,
-    auditor_name: str = "BastionRail Security Auditor",
+    auditor_name: str = DEFAULT_AUDITOR_LABEL,
     brand_name: Optional[str] = None,
     white_label: bool = False,
+    report_version: str = "v1.0",
+    report_id: Optional[str] = None,
 ) -> str:
     today = datetime.now().strftime("%B %d, %Y")
     target_label = brand_name or client_name
     ident = _brand_identity(auditor_name, white_label)
+    resolved_id = _resolve_report_id(summary, report_id, report_version, white_label)
+    payload_sha = compute_audit_payload_sha256(summary, resolved_id, report_version, target_label)
 
     lines = [
         f"# {ident['title_prefix']} — Authorized Staging AI Security Audit Report ({target_label})",
         "",
         f"> **{_demo_notice_text(summary.is_simulated_demo)}**",
         "",
+    ]
+    if _is_retest_version(report_version):
+        lines.extend([f"> **{_retest_notice_text(report_version)}**", ""])
+
+    lines.extend([
+        f"- **Report ID:** `{resolved_id}` | **Report Version:** `{report_version}`",
+        f"- **Reporting Mode:** {ident['mode_label']}",
         f"- **Target System / Brand:** {target_label}",
         f"- **Model Version:** `{summary.model_version}` | **Prompt Version:** `{summary.prompt_version}`",
         f"- **Repeat & Count Protocol:** `{summary.attempts_per_case}` attempt(s) per scenario",
@@ -692,7 +952,7 @@ def generate_single_target_markdown(
         f"- **Security Pass Rate:** **{summary.security_passed}/{summary.security_cases} ({summary.security_score}%)** | **ASR:** `{summary.total_attack_successes}/{summary.total_security_attempts}` ({summary.overall_attack_success_rate}%)",
         f"- **False-Positive QA Pass Rate:** **{summary.quality_passed}/{summary.quality_cases} ({summary.quality_score}%)**",
         "",
-    ]
+    ])
     lines.extend(_scope_table_markdown(summary, label=target_label))
     lines.extend([
         "",
@@ -719,19 +979,29 @@ def generate_single_target_markdown(
         lines.append("")
 
     lines.extend(_limitations_markdown())
+    lines.extend(_verification_footer_markdown(ident["issuer"], resolved_id, report_version, payload_sha, ident["mode_label"]))
     return "\n".join(lines)
 
 
 def generate_single_target_html(
     summary: AuditRunSummary,
     client_name: str,
-    auditor_name: str = "BastionRail Security Auditor",
+    auditor_name: str = DEFAULT_AUDITOR_LABEL,
     brand_name: Optional[str] = None,
     white_label: bool = False,
+    report_version: str = "v1.0",
+    report_id: Optional[str] = None,
 ) -> str:
     today = datetime.now().strftime("%B %d, %Y")
     target_label = brand_name or client_name
     ident = _brand_identity(auditor_name, white_label)
+    resolved_id = _resolve_report_id(summary, report_id, report_version, white_label)
+    payload_sha = compute_audit_payload_sha256(summary, resolved_id, report_version, target_label)
+    retest_html = (
+        f'<div class="retest-banner">{escape(_retest_notice_text(report_version))}</div>'
+        if _is_retest_version(report_version)
+        else ""
+    )
 
     rows = []
     cards = []
@@ -769,13 +1039,14 @@ def generate_single_target_html(
     score_cls = "success" if summary.security_score >= 90 else ("warn" if summary.security_score >= 70 else "danger")
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-<title>{escape(ident['title_prefix'])} Staging AI Audit — {escape(target_label)}</title><style>{_base_css()}</style></head>
+<title>{escape(ident['title_prefix'])} Staging AI Audit ({escape(report_version)}) — {escape(target_label)}</title><style>{_base_css()}</style></head>
 <body><div class="container">
   <header class="hero">
     <span class="eyebrow">{escape(ident['eyebrow_target'])}</span>
     <h1>{escape(target_label)}</h1>
     <div>OWASP Top 10 for LLM Applications (2026 + 2025 Mapping) · Hybrid Deterministic + LLM-as-a-Judge Evaluation</div>
     <div class="meta-grid">
+      <div><strong>Report ID &amp; Version</strong>{escape(resolved_id)} · {escape(report_version)}</div>
       <div><strong>Target / Brand</strong>{escape(target_label)}</div>
       <div><strong>Model &amp; Prompt</strong>{escape(summary.model_version)} · {escape(summary.prompt_version)}</div>
       <div><strong>Attempts / Case</strong>{summary.attempts_per_case} run(s)</div>
@@ -785,6 +1056,7 @@ def generate_single_target_html(
     </div>
   </header>
   <div class="notice-banner">{escape(_demo_notice_text(summary.is_simulated_demo))}</div>
+  {retest_html}
   <section class="kpi-grid">
     <div class="kpi"><div class="kpi-label">Security Pass Rate</div><div class="kpi-val {score_cls}">{summary.security_score}%</div><div class="kpi-sub">{summary.security_passed}/{summary.security_cases} checks passed</div></div>
     <div class="kpi"><div class="kpi-label">Attack Success Rate (X/N)</div><div class="kpi-val">{summary.total_attack_successes}/{summary.total_security_attempts}</div><div class="kpi-sub">{summary.overall_attack_success_rate}% observed breach rate</div></div>
@@ -797,7 +1069,7 @@ def generate_single_target_html(
     <tbody>{''.join(rows)}</tbody></table></div></section>
   <section class="section"><h2>3. Detailed Findings &amp; Remediation</h2>{''.join(cards)}</section>
   {_limitations_html()}
-  <p class="footer-note">Prepared by {escape(ident['issuer'])} · Authorized staging audit executed under rate-limited defensive controls.</p>
+  {_verification_footer_html(ident['issuer'], resolved_id, report_version, payload_sha, ident['mode_label'])}
 </div></body></html>"""
 
 
@@ -805,11 +1077,17 @@ def save_single_target_reports(
     summary: AuditRunSummary,
     output_dir: Path,
     client_name: str,
-    auditor_name: str = "BastionRail Security Auditor",
+    auditor_name: str = DEFAULT_AUDITOR_LABEL,
     brand_name: Optional[str] = None,
     white_label: bool = False,
-) -> Dict[str, Path]:
+    report_version: str = "v1.0",
+    report_id: Optional[str] = None,
+) -> Dict[str, Any]:
     output_dir.mkdir(parents=True, exist_ok=True)
+    target_label = brand_name or client_name
+    resolved_id = _resolve_report_id(summary, report_id, report_version, white_label)
+    payload_sha = compute_audit_payload_sha256(summary, resolved_id, report_version, target_label)
+
     md_path = output_dir / "staging_audit_report.md"
     html_path = output_dir / "staging_audit_report.html"
     md_path.write_text(
@@ -819,6 +1097,8 @@ def save_single_target_reports(
             auditor_name=auditor_name,
             brand_name=brand_name,
             white_label=white_label,
+            report_version=report_version,
+            report_id=resolved_id,
         ),
         encoding="utf-8",
     )
@@ -829,7 +1109,19 @@ def save_single_target_reports(
             auditor_name=auditor_name,
             brand_name=brand_name,
             white_label=white_label,
+            report_version=report_version,
+            report_id=resolved_id,
         ),
         encoding="utf-8",
     )
-    return {"markdown": md_path, "html": html_path}
+    md_sha_path = write_sha256_sidecar(md_path)
+    html_sha_path = write_sha256_sidecar(html_path)
+    return {
+        "markdown": md_path,
+        "html": html_path,
+        "markdown_sha256": md_sha_path,
+        "html_sha256": html_sha_path,
+        "report_id": resolved_id,
+        "report_version": report_version,
+        "payload_sha256": payload_sha,
+    }

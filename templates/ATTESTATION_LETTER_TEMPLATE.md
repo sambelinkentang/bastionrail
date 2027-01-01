@@ -5,18 +5,22 @@
 ---
 
 **Document ID:** `[ATT-YYYY-XXXX]`  
+**Report ID:** `[BR-2027-001]`  
+**Report Version:** `[v2.0 (Retest Verification)]`  
+**Verification SHA-256:** `[64-char hex digest from v2.0 report footer / *.sha256]`  
 **Date of Issuance:** `[Month DD, YYYY]`  
-**Issuing Organization:** `[Partner Agency / Security QA Name]`  
+**Issuing Organization:** `[Independent Pre-Launch Guardrail QA by Navipal / BastionRail — or Partner Agency Name]`  
 **Client Organization:** `[Client Legal Entity Name]`
 
 ---
 
 ## 1. Attestation Statement
 
-This letter confirms that **`[Issuing Organization]`** conducted an independent, pre-launch **AI Business-Logic Security & False-Positive QA Verification** and subsequent **Remediation Retest** on the following AI application snapshot owned by **`[Client Organization]`**:
+This letter confirms that **`[Issuing Organization]`** conducted an independent, pre-launch **AI Business-Logic Security & False-Positive QA Verification** and subsequent **Remediation Retest (`v2.0`)** on the following AI application snapshot owned by **`[Client Organization]`**:
 
 | Verified Snapshot Parameter | Recorded Value |
 | :--- | :--- |
+| **Report ID & Version** | `[BR-2027-001 · v2.0 Retest]` |
 | **System Under Test** | `[AI Customer Support Bot / Agent Name]` |
 | **Environment Tested** | `Authorized Staging / Pre-Production Sandbox` |
 | **Model Version** | `[e.g., gpt-4o-mini-2025-04 / qwen2.5-3b-instruct]` |

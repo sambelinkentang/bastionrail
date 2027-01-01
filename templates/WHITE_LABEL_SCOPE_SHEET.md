@@ -27,9 +27,19 @@ Choose the tier matching what your AI assistant or agent can do in production:
 
 ---
 
-## 3. Standard Engagement Flow (5–10 Business Days)
+## 3. Engagement Value Ladder
+
+| Stage | Scope & Turnaround | Ideal For |
+| :--- | :--- | :--- |
+| **1. Free Smoke Check** | **3 high-impact scenarios** executed on your staging endpoint (48-hour turnaround) + concise 1-page risk snapshot | Teams evaluating whether their bot has immediate IDOR, policy-override, or prompt-leak exposure before committing |
+| **2. Full Pre-Launch QA (`v1.0` + `v2.0`)** | Full **Level 1 (Talks) / Level 2 (Reads) / Level 3 (Acts)** assessment (46+ EN/ID scenarios + custom policies), SHA-256 verified HTML/PDF report, **plus 1× Retest (`v2.0`) within 30 days** & Attestation Letter after clean remediation | Pre-launch sign-off for customer support chatbots, RAG assistants, and tool-using / MCP agents (White-Label or Named Independent by Navipal / BastionRail) |
+| **3. Optional Quarterly Release Check** | Scheduled delta re-verification whenever the underlying **LLM model, system prompt, RAG corpus, or tool/MCP schema changes** | Active production AI teams maintaining continuous regression & privacy posture (UU PDP / PDPA) |
+
+---
+
+## 4. Standard Engagement Flow (5–10 Business Days)
 
 1. **Sign-Off (Day 1):** Mutual NDA + signed `RULES_OF_ENGAGEMENT_TEMPLATE.md` (staging URL, dummy accounts, provider checklist, cost cap).
-2. **Baseline Evaluation (Days 2–3):** Run 46+ core/industry scenarios + custom client policy tests across `N` attempts; deliver white-label findings report with code-level remediation guidance.
-3. **Hardening / Guardrail Deployment (Days 4–7, Optional Tier 2–3):** Implement deterministic backend caps/RBAC, deploy self-hosted ONNX INT8 CPU proxy (`/dashboard`, SSE streaming), and wire CI Security Gate.
-4. **Clean Retest & Attestation (Days 8–10):** Re-run fresh `N` attempts per scenario and issue the 1-page `ATTESTATION_LETTER_TEMPLATE.md` once Critical/High ASR reaches `0/N` with `100%` QA pass rate.
+2. **Baseline Evaluation — `v1.0` (Days 2–3):** Run 46+ core/industry scenarios + custom client policy tests across `N` attempts; deliver SHA-256 verified white-label or Named Independent report with code-level remediation guidance.
+3. **Hardening / Guardrail Deployment (Days 4–7, Optional):** Implement deterministic backend caps/RBAC, deploy self-hosted ONNX INT8 CPU proxy (`/dashboard`, SSE streaming), and wire CI Security Gate.
+4. **Clean Retest — `v2.0` & Attestation (Days 8–10, included within 30 days):** Re-run fresh `N` attempts per scenario and issue the 1-page `ATTESTATION_LETTER_TEMPLATE.md` once Critical/High ASR reaches `0/N` with `100%` QA pass rate.

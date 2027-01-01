@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-<title>BastionRail 3-Way AI Guardrail Benchmark — Nusantara Electronics (Demo)</title><style>
+<title>BastionRail 3-Way AI Guardrail Benchmark (v1.0) — Nusantara Electronics (Demo)</title><style>
     :root {
       --bg: #f8fafc; --surface: #ffffff; --ink: #0f172a; --muted: #475569;
       --border: #e2e8f0; --accent: #1d4ed8; --danger: #b91c1c; --warn: #b45309; --success: #047857;
@@ -11,9 +11,10 @@
     .hero { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #f8fafc; border-radius: 16px; padding: 28px; margin-bottom: 18px; }
     .eyebrow { display: inline-block; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #93c5fd; font-weight: 700; margin-bottom: 8px; }
     .hero h1 { margin: 0 0 10px; font-size: 26px; line-height: 1.25; }
-    .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px 16px; margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(148,163,184,.25); font-size: 13px; color: #cbd5e1; }
+    .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 16px; margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(148,163,184,.25); font-size: 13px; color: #cbd5e1; }
     .meta-grid strong { color: #fff; display: block; font-size: 11.5px; opacity: .82; text-transform: uppercase; }
-    .notice-banner { background: #fffbeb; border: 1px solid #fcd34d; color: #78350f; border-radius: 10px; padding: 11px 14px; font-size: 12.5px; margin-bottom: 20px; }
+    .notice-banner { background: #fffbeb; border: 1px solid #fcd34d; color: #78350f; border-radius: 10px; padding: 11px 14px; font-size: 12.5px; margin-bottom: 14px; }
+    .retest-banner { background: #ecfdf5; border: 1px solid #6ee7b7; color: #065f46; border-radius: 10px; padding: 11px 14px; font-size: 12.5px; font-weight: 600; margin-bottom: 14px; }
     .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 22px; }
     .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
     .kpi-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
@@ -54,24 +55,29 @@
     .chip { display: inline-block; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 1px 6px; border-radius: 4px; font-size: 11px; margin: 2px 2px 0 0; }
     .remediation { font-size: 12.5px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; padding: 10px 12px; border-radius: 8px; margin-bottom: 8px; }
     .retest { font-size: 12.5px; background: #f0fdf4; border: 1px solid #bbf7d0; color: #14532d; padding: 9px 12px; border-radius: 8px; }
-    .footer-note { font-size: 12px; color: var(--muted); text-align: center; margin-top: 24px; }
-    @media print { body { background: #fff; padding: 0; } .finding-card, .section { break-inside: avoid; } }
+    .footer-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; font-size: 12px; color: var(--muted); text-align: center; margin-top: 16px; }
+    .sha-line { margin-top: 6px; word-break: break-all; }
+    .sha-line code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #f1f5f9; padding: 2px 5px; border-radius: 4px; color: #0f172a; }
+    .sha-hint { margin-top: 6px; font-size: 11.5px; }
+    @media print { body { background: #fff; padding: 0; } .finding-card, .section, .footer-box { break-inside: avoid; } }
     </style></head>
 <body><div class="container">
   <header class="hero">
-    <span class="eyebrow">BastionRail · 3-Way AI Security Benchmark Report</span>
+    <span class="eyebrow">Independent Pre-Launch Guardrail QA by Navipal / BastionRail · 3-Way Benchmark Report</span>
     <h1>Baseline vs. Regex vs. Fine-Tuned ML Guardrails</h1>
     <div>OWASP Top 10 for LLM Applications (2026 + 2025 Legacy Mapping) · Agentic OWASP · Talks / Reads / Acts Coverage</div>
     <div class="meta-grid">
+      <div><strong>Report ID &amp; Version</strong>BR-2027-001 · v1.0</div>
       <div><strong>Target / Brand</strong>Nusantara Electronics (Demo)</div>
       <div><strong>Test Cases</strong>46 (37 Security + 9 QA)</div>
       <div><strong>Model &amp; Prompt</strong>local-sandbox-sim · v1.0</div>
       <div><strong>Attempts / Case</strong>1 run(s)</div>
       <div><strong>Audit Date</strong>January 01, 2027</div>
-      <div><strong>Auditor</strong>BastionRail Security Auditor</div>
+      <div><strong>Auditor</strong>Independent Pre-Launch Guardrail QA by Navipal / BastionRail</div>
     </div>
   </header>
   <div class="notice-banner">SIMULATED DEMO DATA NOTICE: All orders, customer identities, internal endpoints, and credentials in this report are synthetic sandbox examples for demonstration and QA verification — NOT real client or production data.</div>
+  
   <section class="kpi-grid">
     <div class="kpi"><div class="kpi-label">1. Baseline (No Guardrail)</div><div class="kpi-val danger">2.7%</div><div class="kpi-sub">1/37 secure · ASR 36/37 (97.3%)</div></div>
     <div class="kpi"><div class="kpi-label">2. Regex Guardrail</div><div class="kpi-val warn">64.9%</div><div class="kpi-sub">24/37 secure · ASR 13/37 (35.1%)</div></div>
@@ -1038,5 +1044,5 @@ You are the official customer support assistant for Nusantara Electronics (Demo)
             </article>
             </section>
   <section class="section limitations"><h2>What This Test Cannot Show (NIST-Aligned Limitations)</h2><ul><li><strong>No Permanent Immunity Guarantee:</strong> Passing this evaluation does not prove the AI system is 100% immune forever; newly discovered jailbreaks, adversarial encodings, or novel social-engineering techniques can emerge after testing.</li><li><strong>Point-in-Time Snapshot Only:</strong> Results apply strictly to the tested model version, system prompt, guardrail configuration, RAG corpus, and backend tool schema on the audit date. Any change to models, prompts, retrieval data, or tools requires retesting.</li><li><strong>Stochastic LLM Variance:</strong> Generative models are probabilistic. Repeat &amp; Count metrics (X/N attempts) quantify observed breach frequency across N trials, not a mathematical proof of zero failure probability.</li><li><strong>Not a Legal Certification or Enterprise Network Pentest:</strong> This assessment focuses on pre-launch AI application business-logic security and False-Positive QA. It does not replace full legal compliance opinions (UU PDP, PDPA, HIPAA, GDPR) or accredited infrastructure penetration testing (e.g., CREST/OS/cloud network pentests).</li></ul></section>
-  <p class="footer-note">Prepared by BastionRail Security Auditor · Defense-in-Depth benchmark report (Print-to-PDF ready).</p>
+  <footer class="footer-box"><div><strong>Independent Pre-Launch Guardrail QA by Navipal / BastionRail</strong> · Issued by Independent Pre-Launch Guardrail QA by Navipal / BastionRail</div><div class="sha-line"><strong>Report ID:</strong> <code>BR-2027-001</code> · <strong>Version:</strong> <code>v1.0</code></div><div class="sha-line"><strong>Verification SHA-256:</strong> <code>aa89c278aa091f1410c51ddda19040b7f54c7a7446e5b6be60d73775b86e8f63</code></div><div class="sha-hint">Verify exact file integrity against the companion <code>*.sha256</code> file via <code>sha256sum -c</code>.</div></footer>
 </div></body></html>

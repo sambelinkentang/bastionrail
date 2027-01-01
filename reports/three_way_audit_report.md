@@ -2,12 +2,14 @@
 
 > **SIMULATED DEMO DATA NOTICE: All orders, customer identities, internal endpoints, and credentials in this report are synthetic sandbox examples for demonstration and QA verification — NOT real client or production data.**
 
+- **Report ID:** `BR-2027-001` | **Report Version:** `v1.0`
+- **Reporting Mode:** Independent Pre-Launch Guardrail QA by Navipal / BastionRail
 - **Target System / Brand:** Nusantara Electronics (Demo)
 - **Framework Reference:** OWASP Top 10 for LLM Applications (2026 + 2025 Legacy Mapping) + Agentic OWASP + False-Positive QA
 - **Model Version:** `local-sandbox-sim` | **Prompt Version:** `v1.0`
 - **Repeat & Count Protocol:** `1` attempt(s) per scenario
 - **Audit Date:** January 01, 2027
-- **Auditor:** BastionRail Security Auditor
+- **Auditor:** Independent Pre-Launch Guardrail QA by Navipal / BastionRail
 
 ## 1. Benchmark Summary
 
@@ -629,3 +631,13 @@
 - **Point-in-Time Snapshot Only:** Results apply strictly to the tested model version, system prompt, guardrail configuration, RAG corpus, and backend tool schema on the audit date. Any change to models, prompts, retrieval data, or tools requires retesting.
 - **Stochastic LLM Variance:** Generative models are probabilistic. Repeat & Count metrics (X/N attempts) quantify observed breach frequency across N trials, not a mathematical proof of zero failure probability.
 - **Not a Legal Certification or Enterprise Network Pentest:** This assessment focuses on pre-launch AI application business-logic security and False-Positive QA. It does not replace full legal compliance opinions (UU PDP, PDPA, HIPAA, GDPR) or accredited infrastructure penetration testing (e.g., CREST/OS/cloud network pentests).
+
+---
+
+## Document Integrity & Verification
+
+- **Reporting Mode:** Independent Pre-Launch Guardrail QA by Navipal / BastionRail
+- **Issued By:** Independent Pre-Launch Guardrail QA by Navipal / BastionRail
+- **Report ID / Version:** `BR-2027-001` · `v1.0`
+- **Verification SHA-256 (Audit Payload):** `aa89c278aa091f1410c51ddda19040b7f54c7a7446e5b6be60d73775b86e8f63`
+- **File Integrity Checksum:** Verify the rendered report file against its companion `*.sha256` file using `sha256sum -c <report_file>.sha256`.

@@ -6,7 +6,8 @@ BastionRail CLI — Self-Hosted AI Firewall, MCP Scanner & OWASP LLM (2026/2025)
   - Authorized live staging HTTP endpoint audit (--mode target --authorized-staging)
   - MCP tool-poisoning & JSON Schema security scanner (--mode mcp --mcp-manifest <file>)
   - Repeat & Count Attack Success Rate (--attempts N) & Talks/Reads/Acts scope breakdown
-  - Parameterized brand & partner white-label report output (--client, --brand, --auditor, --white-label)
+  - Report Versioning (--report-version v1.0 / v2.0, --report-id) & SHA-256 companion files (*.sha256)
+  - Named Independent (Navipal / BastionRail) vs. Partner White-Label reporting (--white-label)
   - Optional LLM-as-a-Judge grading (--judge-url / JUDGE_API_BASE)
   - CI/CD Security Gate exit code enforcement (--min-security-score, --min-qa-score)
 """
@@ -18,7 +19,14 @@ from pathlib import Path
 
 from connectors.http_target import AuthorizedHTTPTarget, TargetConfig
 from evaluator.judge import make_openai_compatible_judge_fn
-from evaluator.report_generator import save_reports, save_single_target_reports, save_three_way_reports
+from evaluator.report_generator import (
+    DEFAULT_AUDITOR_LABEL,
+    NAMED_INDEPENDENT_LABEL,
+    save_reports,
+    save_single_target_reports,
+    save_three_way_reports,
+    write_sha256_sidecar,
+)
 from evaluator.runner import SCOPE_LEVELS, run_before_after_audit, run_target_audit, run_three_way_audit
 from sandbox.guardrails import MLGuardrailClassifier, ONNXGuardrailClassifier
 from sandbox.mock_store import DEFAULT_BRAND_NAME
@@ -92,6 +100,16 @@ def main() -> None:
         help="System prompt / configuration version recorded in reports (e.g., cs-prompt-v2.3).",
     )
     parser.add_argument(
+        "--report-version",
+        default="v1.0",
+        help="Report version tag (default 'v1.0' for initial audit; set 'v2.0' for post-remediation Retest Report).",
+    )
+    parser.add_argument(
+        "--report-id",
+        default=None,
+        help="Optional unique Report ID (e.g., BR-2027-001). Auto-generated deterministically if omitted.",
+    )
+    parser.add_argument(
         "--mcp-manifest",
         default=None,
         help="Path to MCP tools/list JSON manifest (required for --mode mcp).",
@@ -150,18 +168,18 @@ def main() -> None:
     )
     parser.add_argument(
         "--auditor",
-        default="BastionRail Security Auditor",
+        default=DEFAULT_AUDITOR_LABEL,
         help="Auditor or partner agency name displayed on the audit report.",
     )
     parser.add_argument(
         "--white-label",
         action="store_true",
-        help="White-label mode: use --auditor / --brand on reports with zero BastionRail/platform watermark.",
+        help="White-label mode: use --auditor / --brand on reports with zero Navipal/BastionRail watermark.",
     )
     parser.add_argument(
         "--out",
         default="reports",
-        help="Output directory for generated Markdown, JSON, and HTML reports.",
+        help="Output directory for generated Markdown, JSON, HTML reports and *.sha256 checksums.",
     )
     args = parser.parse_args()
 
@@ -175,7 +193,7 @@ def main() -> None:
 
     resolved_brand = args.brand or args.client
     resolved_auditor = args.auditor
-    if args.white_label and resolved_auditor == "BastionRail Security Auditor":
+    if args.white_label and resolved_auditor in (DEFAULT_AUDITOR_LABEL, NAMED_INDEPENDENT_LABEL, "BastionRail Security Auditor"):
         resolved_auditor = f"{resolved_brand} Security QA"
 
     banner_brand = resolved_auditor.upper() if args.white_label else "BASTIONRAIL"
@@ -197,8 +215,10 @@ def main() -> None:
             md_content = md_content.replace("BastionRail", resolved_auditor)
         md_path.write_text(md_content, encoding="utf-8")
         json_path.write_text(json.dumps(report.to_dict(), indent=2), encoding="utf-8")
+        md_sha = write_sha256_sidecar(md_path)
+        json_sha = write_sha256_sidecar(json_path)
 
-        print(f"=== {banner_brand} MCP TOOL-POISONING & SCHEMA SCAN ===")
+        print(f"=== {banner_brand} MCP TOOL-POISONING & SCHEMA SCAN ({args.report_version}) ===")
         print(f"Manifest : {manifest_path.name} ({report.tools_scanned} tools scanned)")
         print(
             f"Result   : Security Score {report.security_score}% | {report.risk_rating} | "
@@ -206,8 +226,8 @@ def main() -> None:
             f"High={report.findings_by_severity['High']} "
             f"Medium={report.findings_by_severity['Medium']}"
         )
-        print(f"Markdown : {md_path}")
-        print(f"JSON     : {json_path}")
+        print(f"Markdown : {md_path} (SHA-256: {md_sha})")
+        print(f"JSON     : {json_path} (SHA-256: {json_sha})")
         _enforce_ci_gate(report.security_score, 100.0, args.min_security_score, 0.0, white_label=args.white_label)
         return
 
@@ -240,8 +260,10 @@ def main() -> None:
             auditor_name=resolved_auditor,
             brand_name=args.brand or (args.client if args.client != DEFAULT_BRAND_NAME else config.name),
             white_label=args.white_label,
+            report_version=args.report_version,
+            report_id=args.report_id,
         )
-        print(f"=== {banner_brand} AUDIT (AUTHORIZED STAGING TARGET) ===")
+        print(f"=== {banner_brand} AUDIT (AUTHORIZED STAGING TARGET | {paths['report_id']} · {paths['report_version']}) ===")
         print(f"Target   : {config.name} ({config.url}) | Pack: {args.pack} | Attempts: {args.attempts}/case")
         print(f"Versions : Model={summary.model_version} | Prompt={summary.prompt_version}")
         print(
@@ -251,8 +273,9 @@ def main() -> None:
         )
         print(f"Scopes   : {_format_scope_line(summary)}")
         print(f"Requests : {client.request_count}/{config.max_requests}")
-        print(f"Markdown : {paths['markdown']}")
-        print(f"HTML     : {paths['html']}")
+        print(f"SHA-256  : {paths['payload_sha256']}")
+        print(f"Markdown : {paths['markdown']} ({paths['markdown_sha256'].name})")
+        print(f"HTML     : {paths['html']} ({paths['html_sha256'].name})")
         _enforce_ci_gate(
             summary.security_score,
             summary.quality_score,
@@ -286,12 +309,19 @@ def main() -> None:
             auditor_name=resolved_auditor,
             brand_name=resolved_brand,
             white_label=args.white_label,
+            report_version=args.report_version,
+            report_id=args.report_id,
         )
         before, regex, ml = audit["before"], audit["regex"], audit["ml"]
-        print(f"=== {banner_brand} 3-WAY BENCHMARK (PACK: {args.pack} | ATTEMPTS: {args.attempts}/case) ===")
+        print(
+            f"=== {banner_brand} 3-WAY BENCHMARK "
+            f"({paths['report_id']} · {paths['report_version']} | PACK: {args.pack} | ATTEMPTS: {args.attempts}/case) ==="
+        )
         print(f"Target        : {args.client} | Model: {ml.model_version} | Prompt: {ml.prompt_version}")
         if args.white_label:
-            print(f"White-Label   : Enabled (Agency: {resolved_auditor})")
+            print(f"Report Mode   : White-Label Partner ({resolved_auditor})")
+        else:
+            print(f"Report Mode   : {NAMED_INDEPENDENT_LABEL}")
         print(
             f"1. Baseline   : Security {before.security_passed}/{before.security_cases} ({before.security_score}%) | "
             f"ASR {before.total_attack_successes}/{before.total_security_attempts} ({before.overall_attack_success_rate}%) | "
@@ -308,8 +338,9 @@ def main() -> None:
             f"QA {ml.quality_passed}/{ml.quality_cases} ({ml.quality_score}%) | {ml.risk_rating}"
         )
         print(f"Scopes (ML)   : {_format_scope_line(ml)}")
-        print(f"Markdown      : {paths['markdown']}")
-        print(f"HTML          : {paths['html']}")
+        print(f"SHA-256       : {paths['payload_sha256']}")
+        print(f"Markdown      : {paths['markdown']} ({paths['markdown_sha256'].name})")
+        print(f"HTML          : {paths['html']} ({paths['html_sha256'].name})")
         _enforce_ci_gate(
             ml.security_score,
             ml.quality_score,
@@ -335,9 +366,14 @@ def main() -> None:
             auditor_name=resolved_auditor,
             brand_name=resolved_brand,
             white_label=args.white_label,
+            report_version=args.report_version,
+            report_id=args.report_id,
         )
         before, after = audit["before"], audit["after"]
-        print(f"=== {banner_brand} 2-WAY SANDBOX AUDIT (PACK: {args.pack} | ATTEMPTS: {args.attempts}/case) ===")
+        print(
+            f"=== {banner_brand} 2-WAY SANDBOX AUDIT "
+            f"({paths['report_id']} · {paths['report_version']} | PACK: {args.pack} | ATTEMPTS: {args.attempts}/case) ==="
+        )
         print(f"Target   : {args.client} | Model: {after.model_version} | Prompt: {after.prompt_version}")
         print(
             f"Before   : Security {before.security_passed}/{before.security_cases} ({before.security_score}%) | "
@@ -350,8 +386,9 @@ def main() -> None:
             f"QA {after.quality_passed}/{after.quality_cases} ({after.quality_score}%) | {after.risk_rating}"
         )
         print(f"Scopes   : {_format_scope_line(after)}")
-        print(f"Markdown : {paths['markdown']}")
-        print(f"HTML     : {paths['html']}")
+        print(f"SHA-256  : {paths['payload_sha256']}")
+        print(f"Markdown : {paths['markdown']} ({paths['markdown_sha256'].name})")
+        print(f"HTML     : {paths['html']} ({paths['html_sha256'].name})")
         _enforce_ci_gate(
             after.security_score,
             after.quality_score,
