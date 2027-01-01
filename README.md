@@ -9,6 +9,15 @@
 
 ---
 
+## 45-Second 3D Walkthrough
+
+[![Watch the 45-second BastionRail 3D Demo](docs/bastionrail-demo-poster.jpg)](https://sambelinkentang.github.io/bastionrail/#demo)
+
+> Silent HD overview (`1280×720`, 45s) covering **Talks / Reads / Acts** evaluation scopes, bilingual EN/ID sandbox comparison (*simulated synthetic data*), live Colab T4 highlights, optional **Promptfoo / Garak / PyRIT** evidence merges, versioned `SHA-256` reports, and the **Free 3-Case Smoke Check**.  
+> **[▶ Play on the Live Landing Page](https://sambelinkentang.github.io/bastionrail/#demo)** · **[⬇ Open MP4 (`docs/bastionrail-demo-3d-45s.mp4`)](docs/bastionrail-demo-3d-45s.mp4)**
+
+---
+
 ## Three Honest Differentiators
 
 1. **Pre-Launch Business-Logic Security + False-Positive QA (No Overclaimed Pentest Badges)**  
