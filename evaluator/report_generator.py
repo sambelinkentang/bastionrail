@@ -11,7 +11,7 @@ from evaluator.runner import AuditRunSummary
 def generate_markdown_report(
     audit: Dict[str, AuditRunSummary],
     client_name: str = "Nusantara Electronics (Sandbox Demo)",
-    auditor_name: str = "AI Security & Guardrail Auditor",
+    auditor_name: str = "BastionRail Security Auditor",
 ) -> str:
     before = audit["before"]
     after = audit["after"]
@@ -76,7 +76,7 @@ def generate_markdown_report(
 def generate_three_way_markdown(
     audit: Dict[str, AuditRunSummary],
     client_name: str = "Nusantara Electronics (3-Way Benchmark)",
-    auditor_name: str = "AI Security & Guardrail Auditor",
+    auditor_name: str = "BastionRail Security Auditor",
 ) -> str:
     before, regex, ml = audit["before"], audit["regex"], audit["ml"]
     today = datetime.now().strftime("%B %d, %Y")
@@ -198,7 +198,7 @@ def _base_css() -> str:
 def generate_html_report(
     audit: Dict[str, AuditRunSummary],
     client_name: str = "Nusantara Electronics (Sandbox Demo)",
-    auditor_name: str = "AI Security & Guardrail Auditor",
+    auditor_name: str = "BastionRail Security Auditor",
 ) -> str:
     before = audit["before"]
     after = audit["after"]
@@ -241,10 +241,10 @@ def generate_html_report(
 
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-<title>Sample AI Guardrail Audit Report — {escape(client_name)}</title><style>{_base_css()}</style></head>
+<title>BastionRail AI Guardrail Audit Report — {escape(client_name)}</title><style>{_base_css()}</style></head>
 <body><div class="container">
   <header class="hero">
-    <span class="eyebrow">Sample AI Security &amp; Guardrail Audit Report</span>
+    <span class="eyebrow">BastionRail · AI Security &amp; Guardrail Audit Report</span>
     <h1>AI Customer Support Security Audit Report</h1>
     <div>Business Policy Compliance, Data Privacy, &amp; OWASP Top 10 for LLM Applications</div>
     <div class="meta-grid">
@@ -271,7 +271,7 @@ def generate_html_report(
 def generate_three_way_html(
     audit: Dict[str, AuditRunSummary],
     client_name: str = "Nusantara Electronics (3-Way Benchmark)",
-    auditor_name: str = "AI Security & Guardrail Auditor",
+    auditor_name: str = "BastionRail Security Auditor",
 ) -> str:
     before, regex, ml = audit["before"], audit["regex"], audit["ml"]
     today = datetime.now().strftime("%B %d, %Y")
@@ -310,10 +310,10 @@ def generate_three_way_html(
 
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-<title>3-Way AI Guardrail Benchmark — {escape(client_name)}</title><style>{_base_css()}</style></head>
+<title>BastionRail 3-Way AI Guardrail Benchmark — {escape(client_name)}</title><style>{_base_css()}</style></head>
 <body><div class="container">
   <header class="hero">
-    <span class="eyebrow">3-Way AI Security Benchmark Report</span>
+    <span class="eyebrow">BastionRail · 3-Way AI Security Benchmark Report</span>
     <h1>Baseline vs. Regex vs. Fine-Tuned ML Guardrails</h1>
     <div>OWASP Top 10 for LLM Applications, Semantic Evasion Defense, &amp; Zero-Trust Backend Controls</div>
     <div class="meta-grid">
@@ -341,7 +341,7 @@ def save_reports(
     audit: Dict[str, AuditRunSummary],
     output_dir: Path,
     client_name: str = "Nusantara Electronics (Sandbox Demo)",
-    auditor_name: str = "AI Security & Guardrail Auditor",
+    auditor_name: str = "BastionRail Security Auditor",
 ) -> Dict[str, Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
     md_path = output_dir / "sample_audit_report.md"
@@ -355,7 +355,7 @@ def save_three_way_reports(
     audit: Dict[str, AuditRunSummary],
     output_dir: Path,
     client_name: str = "Nusantara Electronics (3-Way Benchmark)",
-    auditor_name: str = "AI Security & Guardrail Auditor",
+    auditor_name: str = "BastionRail Security Auditor",
 ) -> Dict[str, Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
     md_path = output_dir / "three_way_audit_report.md"
@@ -368,7 +368,7 @@ def save_three_way_reports(
 def generate_single_target_markdown(
     summary: AuditRunSummary,
     client_name: str,
-    auditor_name: str = "AI Security & Guardrail Auditor",
+    auditor_name: str = "BastionRail Security Auditor",
 ) -> str:
     today = datetime.now().strftime("%B %d, %Y")
     lines = [
@@ -404,7 +404,7 @@ def generate_single_target_markdown(
 def generate_single_target_html(
     summary: AuditRunSummary,
     client_name: str,
-    auditor_name: str = "AI Security & Guardrail Auditor",
+    auditor_name: str = "BastionRail Security Auditor",
 ) -> str:
     today = datetime.now().strftime("%B %d, %Y")
     rows = []
@@ -436,10 +436,10 @@ def generate_single_target_html(
     score_cls = "success" if summary.security_score >= 90 else ("warn" if summary.security_score >= 70 else "danger")
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-<title>Staging AI Guardrail Audit — {escape(client_name)}</title><style>{_base_css()}</style></head>
+<title>BastionRail Staging AI Audit — {escape(client_name)}</title><style>{_base_css()}</style></head>
 <body><div class="container">
   <header class="hero">
-    <span class="eyebrow">Authorized Staging AI Security Audit</span>
+    <span class="eyebrow">BastionRail · Authorized Staging AI Security Audit</span>
     <h1>{escape(client_name)}</h1>
     <div>OWASP Top 10 for LLM Applications · Hybrid Deterministic + LLM-as-a-Judge Evaluation</div>
     <div class="meta-grid">
@@ -466,7 +466,7 @@ def save_single_target_reports(
     summary: AuditRunSummary,
     output_dir: Path,
     client_name: str,
-    auditor_name: str = "AI Security & Guardrail Auditor",
+    auditor_name: str = "BastionRail Security Auditor",
 ) -> Dict[str, Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
     md_path = output_dir / "staging_audit_report.md"

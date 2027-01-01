@@ -1,5 +1,8 @@
 FROM python:3.12-slim
 
+LABEL org.opencontainers.image.title="BastionRail AI Firewall Proxy"
+LABEL org.opencontainers.image.source="https://github.com/sambelinkentang/bastionrail"
+
 WORKDIR /app
 COPY sandbox/ ./sandbox/
 COPY proxy/ ./proxy/

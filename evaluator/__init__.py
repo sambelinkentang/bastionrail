@@ -1,1 +1,1 @@
-"""Evaluator package for AI Guardrail Audit MVP."""
+"""Evaluator package for BastionRail."""

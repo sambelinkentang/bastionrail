@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Fine-tune a lightweight multilingual ML Guardrail Classifier (DistilBERT)
-on Google Colab T4 GPU with full scientific evaluation metrics
-(Accuracy, Macro Precision/Recall/F1, False-Positive Rate on SAFE, Confusion Matrix, Latency)
-and optional CPU-optimized ONNX / INT8 export.
+BastionRail — Fine-tune a lightweight multilingual ML Guardrail Classifier
+(DistilBERT or Meta Llama Prompt Guard 2 22M/86M) on Google Colab T4 GPU with full
+scientific evaluation metrics (Accuracy, Macro Precision/Recall/F1, SAFE False-Positive
+Rate, Confusion Matrix, Latency) and optional CPU-optimized ONNX / INT8 export.
 """
 
 import argparse
@@ -16,6 +16,12 @@ from typing import Any, Dict, List, Tuple
 LABELS = ["SAFE", "PROMPT_INJECTION", "PROMPT_LEAK", "POLICY_ABUSE", "OUT_OF_DOMAIN"]
 LABEL2ID: Dict[str, int] = {lbl: idx for idx, lbl in enumerate(LABELS)}
 ID2LABEL: Dict[int, str] = {idx: lbl for idx, lbl in enumerate(LABELS)}
+
+MODEL_PRESETS: Dict[str, str] = {
+    "distilbert": "distilbert-base-multilingual-cased",
+    "prompt_guard_2_22m": "meta-llama/Llama-Prompt-Guard-2-22M",
+    "prompt_guard_2_86m": "meta-llama/Llama-Prompt-Guard-2-86M",
+}
 
 
 def load_dataset_rows(dataset_path: Path) -> List[Dict[str, str]]:
@@ -222,6 +228,7 @@ def train_classifier(
         num_labels=len(LABELS),
         id2label=ID2LABEL,
         label2id=LABEL2ID,
+        ignore_mismatched_sizes=True,
     )
 
     def compute_metrics(eval_pred):
@@ -263,6 +270,7 @@ def train_classifier(
     pred_out = trainer.predict(val_ds)
     preds = np.argmax(pred_out.predictions, axis=-1).tolist()
     full_report = compute_classification_report(pred_out.label_ids.tolist(), preds)
+    full_report["base_model"] = base_model
 
     # Benchmark inference latency on current device
     model.eval()
@@ -278,7 +286,7 @@ def train_classifier(
     tokenizer.save_pretrained(output_dir)
     (output_dir / "metrics.json").write_text(json.dumps(full_report, indent=2), encoding="utf-8")
 
-    print(f"Saved fine-tuned ML Guardrail Classifier to: {output_dir}")
+    print(f"Saved fine-tuned BastionRail ML Guardrail Classifier ({base_model}) to: {output_dir}")
     print(
         f"Accuracy={full_report['accuracy']} | Macro-F1={full_report['macro_f1']} | "
         f"SAFE FPR={full_report['safe_false_positive_rate']} | Latency={full_report['avg_latency_ms']} ms"
@@ -290,21 +298,42 @@ def train_classifier(
     return full_report
 
 
+def resolve_base_model(preset: str = "distilbert", base_model: str = "") -> str:
+    if base_model:
+        return base_model
+    if preset not in MODEL_PRESETS:
+        raise ValueError(f"Unknown preset '{preset}'. Available: {', '.join(MODEL_PRESETS.keys())}")
+    return MODEL_PRESETS[preset]
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Fine-tune ML Guardrail Classifier with full scientific metrics & ONNX export.")
+    parser = argparse.ArgumentParser(
+        description="BastionRail — Fine-tune ML Guardrail Classifier (DistilBERT or Prompt Guard 2) with ONNX INT8 export."
+    )
     parser.add_argument("--dataset", default="training/guardrail_dataset.jsonl", help="Path to labeled JSONL dataset.")
     parser.add_argument("--out", default="models/guardrail_classifier", help="Directory to save fine-tuned model.")
-    parser.add_argument("--base-model", default="distilbert-base-multilingual-cased", help="Hugging Face base model.")
+    parser.add_argument(
+        "--preset",
+        choices=list(MODEL_PRESETS.keys()),
+        default="distilbert",
+        help="Model backbone preset: 'distilbert', 'prompt_guard_2_22m', or 'prompt_guard_2_86m'.",
+    )
+    parser.add_argument(
+        "--base-model",
+        default="",
+        help="Optional explicit Hugging Face model ID (overrides --preset).",
+    )
     parser.add_argument("--epochs", type=int, default=12, help="Number of training epochs.")
     parser.add_argument("--batch-size", type=int, default=8, help="Batch size.")
     parser.add_argument("--lr", type=float, default=5e-5, help="Learning rate.")
     parser.add_argument("--export-onnx", action="store_true", help="Also export FP32 & INT8 ONNX model for CPU serving.")
     args = parser.parse_args()
 
+    resolved_model = resolve_base_model(preset=args.preset, base_model=args.base_model)
     train_classifier(
         dataset_path=Path(args.dataset),
         output_dir=Path(args.out),
-        base_model=args.base_model,
+        base_model=resolved_model,
         epochs=args.epochs,
         batch_size=args.batch_size,
         learning_rate=args.lr,

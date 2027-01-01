@@ -1,1 +1,1 @@
-"""Sandbox package for AI Guardrail Audit MVP."""
+"""Sandbox package for BastionRail."""
