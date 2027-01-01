@@ -63,22 +63,38 @@
       const model = document.getElementById("opt-model").value.trim() || "local-sandbox-sim";
       const client = document.getElementById("opt-client").value.trim() || "Acme Demo Corp";
       const auditor = document.getElementById("opt-auditor").value.trim() || "Partner Agency";
+      const versionRadio = form.querySelector('input[name="report_version"]:checked');
+      const reportVersion = versionRadio ? versionRadio.value : "v1.0";
+      const ingestPromptfoo = document.getElementById("opt-ingest-promptfoo")?.checked;
+      const ingestGarak = document.getElementById("opt-ingest-garak")?.checked;
+      const ingestPyrit = document.getElementById("opt-ingest-pyrit")?.checked;
       const whiteLabel = document.getElementById("opt-whitelabel").checked;
 
-      const lines = [
-        "python3 run_audit.py \\",
-        "  --mode 3way \\",
-        `  --pack ${pack} \\`,
-        `  --attempts ${attempts} \\`,
-        `  --model-version ${quoteArg(model)} \\`,
-        '  --prompt-version "v1.0" \\',
-        `  --client ${quoteArg(client)} \\`,
-        `  --auditor ${quoteArg(auditor)}${whiteLabel ? " \\" : ""}`,
+      const args = [
+        "python3 run_audit.py",
+        "  --mode 3way",
+        `  --pack ${pack}`,
+        `  --attempts ${attempts}`,
+        `  --model-version ${quoteArg(model)}`,
+        '  --prompt-version "v1.0"',
+        `  --report-version ${quoteArg(reportVersion)}`,
+        `  --client ${quoteArg(client)}`,
+        `  --auditor ${quoteArg(auditor)}`,
       ];
-      if (whiteLabel) {
-        lines.push("  --white-label");
+      if (ingestPromptfoo) {
+        args.push("  --ingest-promptfoo evaluator/fixtures/sample_promptfoo_results.json");
       }
-      cliOut.textContent = lines.join("\n");
+      if (ingestGarak) {
+        args.push("  --ingest-garak evaluator/fixtures/sample_garak_report.jsonl");
+      }
+      if (ingestPyrit) {
+        args.push("  --ingest-pyrit evaluator/fixtures/sample_pyrit_results.jsonl");
+      }
+      if (whiteLabel) {
+        args.push("  --white-label");
+      }
+
+      cliOut.textContent = args.map((line, i) => (i < args.length - 1 ? `${line} \\` : line)).join("\n");
     }
 
     form.addEventListener("input", updateCommand);

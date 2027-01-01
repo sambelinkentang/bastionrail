@@ -157,12 +157,13 @@
 
           <article class="pillar">
             <span class="pillar-num">03</span>
-            <h3>Repeat &amp; Count ASR + White-Label PDF Reports</h3>
+            <h3>Repeat &amp; Count ASR, SHA-256 &amp; White-Label Reports</h3>
             <p>
-              LLMs are stochastic. Run <code>--attempts 5</code> to <code>25</code> per case to report exact
-              <code>X/N</code> Attack Success Rates, locked model/prompt versions, deterministic code-level
-              remediation, and NIST-aligned limitations—cleanly rebranded under your agency via
-              <code>--white-label</code>.
+              LLMs are stochastic. Run <code>--attempts 5</code> to <code>25</code> per case for exact
+              <code>X/N</code> Attack Success Rates, versioned <code>v1.0</code>/<code>v2.0</code> retest
+              reports with <code>.sha256</code> integrity sidecars, optional BYO evidence merges from
+              <strong>Promptfoo</strong>, <strong>Garak</strong>, and <strong>PyRIT</strong>, plus
+              Named Independent or <code>--white-label</code> PDF output.
             </p>
           </article>
         </div>
@@ -486,7 +487,15 @@
               </div>
               <div class="field-group">
                 <label for="opt-model">Model Version (<code>--model-version</code>)</label>
-                <input id="opt-model" name="model" type="text" value="gpt-4o-mini-staging" />
+                <input
+                  id="opt-model"
+                  name="model"
+                  type="text"
+                  value="gpt-4o-mini-staging"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                />
               </div>
             </div>
 
@@ -501,10 +510,48 @@
               </div>
             </div>
 
+            <fieldset class="control-group">
+              <legend>Report Version (<code>--report-version</code>)</legend>
+              <div class="radio-inline">
+                <div class="choice-item">
+                  <input id="opt-ver-v1" name="report_version" type="radio" value="v1.0" checked />
+                  <label for="opt-ver-v1"><code>v1.0</code> Initial Baseline</label>
+                </div>
+                <div class="choice-item">
+                  <input id="opt-ver-v2" name="report_version" type="radio" value="v2.0" />
+                  <label for="opt-ver-v2"><code>v2.0</code> Retest Report</label>
+                </div>
+              </div>
+            </fieldset>
+
+            <fieldset class="control-group">
+              <legend>Optional External Red-Team Evidence (BYO Export, non-bundled)</legend>
+              <div class="checkbox-stack">
+                <div class="checkbox-row">
+                  <input id="opt-ingest-promptfoo" name="ingest_promptfoo" type="checkbox" />
+                  <label for="opt-ingest-promptfoo">
+                    Merge <strong>Promptfoo</strong> JSON (MIT · <code>--ingest-promptfoo</code>)
+                  </label>
+                </div>
+                <div class="checkbox-row">
+                  <input id="opt-ingest-garak" name="ingest_garak" type="checkbox" />
+                  <label for="opt-ingest-garak">
+                    Merge <strong>NVIDIA Garak</strong> JSONL (Apache-2.0 · <code>--ingest-garak</code>)
+                  </label>
+                </div>
+                <div class="checkbox-row">
+                  <input id="opt-ingest-pyrit" name="ingest_pyrit" type="checkbox" />
+                  <label for="opt-ingest-pyrit">
+                    Merge <strong>Microsoft PyRIT</strong> JSON/JSONL (MIT · <code>--ingest-pyrit</code>)
+                  </label>
+                </div>
+              </div>
+            </fieldset>
+
             <div class="checkbox-row">
               <input id="opt-whitelabel" name="whitelabel" type="checkbox" checked />
               <label for="opt-whitelabel">
-                Enable <code>--white-label</code> (strip BastionRail watermark from HTML &amp; Markdown reports)
+                Enable <code>--white-label</code> (strip BastionRail watermark; omit for Named Independent QA)
               </label>
             </div>
           </form>
@@ -531,9 +578,14 @@
   --attempts 5 \
   --model-version "gpt-4o-mini-staging" \
   --prompt-version "v1.0" \
+  --report-version "v1.0" \
   --client "Acme Demo Corp" \
   --auditor "Partner Agency" \
   --white-label</code></pre>
+            <p class="builder-note">
+              Automatically writes <code>*.sha256</code> integrity sidecars (verify via <code>sha256sum -c</code>).
+              External scanners are never bundled and zero AGPL code is mixed into the repository.
+            </p>
 
             <div class="code-header code-header-secondary">
               <span class="code-label">Self-Hosted Runtime Firewall Proxy (SSE + /dashboard)</span>
@@ -613,6 +665,33 @@
             >View White-Label Scope Sheet →</a>
           </article>
         </div>
+
+        <div class="value-ladder" aria-labelledby="ladder-heading">
+          <h3 id="ladder-heading" class="value-ladder-title">Engagement Value Ladder</h3>
+          <div class="three-col">
+            <article class="ladder-step">
+              <h4>1. Free Smoke Check (48h)</h4>
+              <p>
+                3 targeted scenarios on staging to surface immediate prompt-injection, policy, or
+                false-refusal gaps before a full engagement.
+              </p>
+            </article>
+            <article class="ladder-step">
+              <h4>2. Full Pre-Launch QA + 1× Retest (v2.0)</h4>
+              <p>
+                Level 1 (Talks), Level 2 (Reads), or Level 3 (Acts) baseline (<code>v1.0</code>) plus
+                one clean retest (<code>v2.0</code>) within 30 days and SHA-256 verified report.
+              </p>
+            </article>
+            <article class="ladder-step">
+              <h4>3. Optional Quarterly Release Check</h4>
+              <p>
+                Lightweight regression re-verification whenever base models, system prompts, RAG
+                corpora, or MCP tools change in production.
+              </p>
+            </article>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -672,6 +751,21 @@
                 <strong>pre-launch</strong> and during <strong>post-launch release checks</strong> whenever
                 a model, prompt, RAG corpus, or tool changes. Full cloud, Kubernetes, network, or host-level
                 pentesting is out of scope and can be coordinated alongside a certified third-party partner.
+              </p>
+            </div>
+          </details>
+
+          <details>
+            <summary>Can BastionRail merge outputs from Promptfoo, NVIDIA Garak, or Microsoft PyRIT?</summary>
+            <div class="details-body">
+              <p>
+                Yes. Pass optional BYO export files via <code>--ingest-promptfoo</code> (JSON, MIT),
+                <code>--ingest-garak</code> (JSONL, Apache-2.0), or <code>--ingest-pyrit</code>
+                (multi-turn JSON/JSONL, MIT). BastionRail normalizes findings into OWASP 2026/2025,
+                Talks/Reads/Acts scopes, and <code>X/N</code> ASR under a clearly labeled
+                <strong>External Red-Team Evidence (Merged Coverage)</strong> section, redacts secrets,
+                and includes the merged evidence in the report’s <code>.sha256</code> fingerprint.
+                These tools are not bundled into BastionRail and no AGPL code is mixed into the repository.
               </p>
             </div>
           </details>

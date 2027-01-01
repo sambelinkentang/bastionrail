@@ -812,11 +812,102 @@ h2 {
   color: var(--ink-muted);
 }
 
-.checkbox-row input {
+.checkbox-row input,
+.choice-item input {
   margin-block-start: 0.22rem;
   inline-size: 1.05rem;
   block-size: 1.05rem;
   accent-color: var(--accent);
+  flex: none;
+}
+
+.control-group {
+  margin: 0;
+  padding: 0.8rem 0.95rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.control-group legend {
+  padding-inline: 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.radio-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem 1.4rem;
+  margin-block-start: 0.2rem;
+}
+
+.choice-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+}
+
+.choice-item input {
+  margin-block-start: 0;
+}
+
+.checkbox-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-block-start: 0.25rem;
+}
+
+.builder-note {
+  margin: 0.7rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: #b7c4d3;
+}
+
+.builder-note code {
+  background: rgb(255 255 255 / 0.1);
+  color: #eef2f6;
+}
+
+/* Engagement Value Ladder */
+.value-ladder {
+  margin-block-start: 2rem;
+  padding-block-start: 1.75rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.value-ladder-title {
+  margin: 0 0 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.ladder-step {
+  background: var(--bg-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.15rem 1.25rem;
+}
+
+.ladder-step h4 {
+  margin: 0 0 0.4rem;
+  font-size: 0.98rem;
+  line-height: 1.35;
+}
+
+.ladder-step p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--ink-muted);
 }
 
 .builder-output {
