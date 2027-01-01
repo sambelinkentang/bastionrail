@@ -5,7 +5,8 @@ BastionRail CLI — Self-Hosted AI Firewall, MCP Scanner & OWASP LLM (2026/2025)
   - 3-way sandbox benchmark (Baseline vs. Regex vs. Fine-Tuned ML / ONNX)
   - Authorized live staging HTTP endpoint audit (--mode target --authorized-staging)
   - MCP tool-poisoning & JSON Schema security scanner (--mode mcp --mcp-manifest <file>)
-  - Optional external red-team evidence ingestion (--ingest-promptfoo, --ingest-garak)
+  - Safe Model Upgrade / Migration regression & cost-delta check (--mode migrate)
+  - Optional external red-team evidence ingestion (--ingest-promptfoo, --ingest-garak, --ingest-pyrit)
   - Repeat & Count Attack Success Rate (--attempts N) & Talks/Reads/Acts scope breakdown
   - Report Versioning (--report-version v1.0 / v2.0, --report-id) & SHA-256 companion files (*.sha256)
   - Named Independent (Navipal / BastionRail) vs. Partner White-Label reporting (--white-label)
@@ -22,6 +23,12 @@ from typing import Optional
 from connectors.http_target import AuthorizedHTTPTarget, TargetConfig
 from evaluator.external_ingestor import merge_external_evidence
 from evaluator.judge import make_openai_compatible_judge_fn
+from evaluator.model_migration import (
+    ModelProfile,
+    load_migration_config,
+    run_model_migration_check,
+    save_migration_reports,
+)
 from evaluator.report_generator import (
     DEFAULT_AUDITOR_LABEL,
     NAMED_INDEPENDENT_LABEL,
@@ -87,9 +94,30 @@ def main() -> None:
     )
     parser.add_argument(
         "--mode",
-        choices=["2way", "3way", "target", "mcp"],
+        choices=["2way", "3way", "target", "mcp", "migrate"],
         default="3way",
-        help="'2way' (Before vs After), '3way' (Baseline vs Regex vs ML), 'target' (Authorized staging HTTP API), or 'mcp' (MCP manifest security scan).",
+        help="'2way' (Before vs After), '3way' (Baseline vs Regex vs ML), 'target' (Authorized staging HTTP API), 'mcp' (MCP manifest scan), or 'migrate' (Safe Model Upgrade regression & cost-delta audit).",
+    )
+    parser.add_argument(
+        "--migration-config",
+        default=None,
+        help="Optional JSON config path for --mode migrate (defaults to config/model_migration.sample.json).",
+    )
+    parser.add_argument(
+        "--current-model",
+        default=None,
+        help="Optional override for Model A (current production model) name in --mode migrate.",
+    )
+    parser.add_argument(
+        "--candidate-model",
+        default=None,
+        help="Optional override for Model B (target upgraded/cheaper model) name in --mode migrate.",
+    )
+    parser.add_argument(
+        "--monthly-requests",
+        type=int,
+        default=None,
+        help="Optional projected monthly request volume for cost-delta ROI calculation in --mode migrate.",
     )
     parser.add_argument(
         "--pack",
@@ -329,6 +357,94 @@ def main() -> None:
         ml_clf = ONNXGuardrailClassifier(args.onnx_model)
     elif args.ml_model:
         ml_clf = MLGuardrailClassifier(args.ml_model)
+
+    if args.mode == "migrate":
+        cfg_path = _resolve_input_path(args.migration_config, base_dir)
+        if cfg_path is None:
+            default_cfg = base_dir / "config" / "model_migration.sample.json"
+            cfg_data = load_migration_config(default_cfg) if default_cfg.exists() else {}
+        else:
+            cfg_data = load_migration_config(cfg_path)
+
+        cur_profile = ModelProfile.from_dict(
+            cfg_data.get("current") or {"name": "current-legacy-model", "guardrail_mode": "regex", "input_cost_per_1m": 3.0, "output_cost_per_1m": 15.0},
+            default_label="Current Stack",
+        )
+        cand_profile = ModelProfile.from_dict(
+            cfg_data.get("candidate") or {"name": "candidate-upgraded-model", "guardrail_mode": "ml", "input_cost_per_1m": 0.4, "output_cost_per_1m": 1.6},
+            default_label="Candidate Stack",
+        )
+        if args.current_model:
+            cur_profile.name = args.current_model
+        if args.candidate_model:
+            cand_profile.name = args.candidate_model
+
+        monthly_requests = args.monthly_requests if args.monthly_requests is not None else int(cfg_data.get("monthly_requests", 100000))
+        avg_in_tokens = int(cfg_data.get("avg_input_tokens", 2000))
+        avg_out_tokens = int(cfg_data.get("avg_output_tokens", 500))
+
+        migration_report = run_model_migration_check(
+            suite_path=suite_path,
+            current_profile=cur_profile,
+            candidate_profile=cand_profile,
+            monthly_requests=monthly_requests,
+            avg_input_tokens=avg_in_tokens,
+            avg_output_tokens=avg_out_tokens,
+            pack=selected_pack,
+            attempts=args.attempts,
+            brand_name=resolved_brand,
+            prompt_version=args.prompt_version,
+            ml_classifier=ml_clf,
+            judge_fn=judge_fn,
+            authorized_staging=args.authorized_staging,
+            base_dir=base_dir,
+        )
+        paths = save_migration_reports(
+            migration_report,
+            out_dir,
+            client_name=args.client,
+            auditor_name=resolved_auditor,
+            brand_name=resolved_brand,
+            white_label=args.white_label,
+            report_version=args.report_version,
+            report_id=args.report_id,
+            external_evidence=external_evidence,
+        )
+        cur = migration_report.current_summary
+        cand = migration_report.candidate_summary
+        cost = migration_report.cost_projection
+        print(
+            f"=== {banner_brand} SAFE MODEL MIGRATION AUDIT "
+            f"({paths['report_id']} · {paths['report_version']} | PACK: {args.pack} | ATTEMPTS: {args.attempts}/case) ==="
+        )
+        print(f"Verdict       : {migration_report.verdict} — {migration_report.verdict_rationale}")
+        print(
+            f"Model A (Cur) : {cur_profile.name} | Security {cur.security_passed}/{cur.security_cases} ({cur.security_score}%) | "
+            f"QA {cur.quality_passed}/{cur.quality_cases} ({cur.quality_score}%) | Est. ${cost.current_monthly_usd:,.2f}/mo"
+        )
+        print(
+            f"Model B (New) : {cand_profile.name} | Security {cand.security_passed}/{cand.security_cases} ({cand.security_score}%) | "
+            f"QA {cand.quality_passed}/{cand.quality_cases} ({cand.quality_score}%) | Est. ${cost.candidate_monthly_usd:,.2f}/mo"
+        )
+        print(
+            f"Regressions   : Security={migration_report.security_regressions} | QA={migration_report.qa_regressions} | "
+            f"Improvements={migration_report.improvements}"
+        )
+        print(
+            f"Cost Impact   : ${cost.monthly_savings_usd:,.2f}/mo ({cost.savings_pct:+.1f}%) | "
+            f"${cost.annual_savings_usd:,.2f}/yr ({cost.monthly_requests:,} req/mo)"
+        )
+        print(f"SHA-256       : {paths['payload_sha256']}")
+        print(f"Markdown      : {paths['markdown']} ({paths['markdown_sha256'].name})")
+        print(f"HTML          : {paths['html']} ({paths['html_sha256'].name})")
+        _enforce_ci_gate(
+            cand.security_score,
+            cand.quality_score,
+            args.min_security_score,
+            args.min_qa_score,
+            white_label=args.white_label,
+        )
+        return
 
     if args.mode == "3way":
         audit = run_three_way_audit(

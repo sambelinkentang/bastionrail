@@ -4,11 +4,15 @@ BastionRail — Self-Hosted Runtime AI Firewall & Guardrail Proxy Server.
 
 Endpoints:
   - GET  /health               : Liveness & active guardrail mode status
-  - GET  /metrics              : Real-time JSON telemetry (block rate, P50/P95 latency, top rules, events)
-  - GET  /dashboard            : Self-hosted Live Observability Web Dashboard (zero CDN dependencies)
+  - GET  /metrics              : Real-time JSON telemetry (block rate, P50/P95 latency, top rules, events, MCP gate)
+  - GET  /dashboard            : Self-hosted Live Observability & MCP Approval Dashboard (zero CDN dependencies)
   - POST /v1/guard/check       : Standalone prompt screening API (sub-15ms CPU / ONNX INT8)
   - POST /v1/chat/completions  : Drop-in OpenAI-compatible proxy (supports both JSON and `stream: true` SSE)
                                  Pipeline: Input Regex/ML/ONNX -> Upstream LLM -> Output DLP Redactor
+  - POST /mcp/call             : Runtime MCP JSON-RPC Action Gate (allowlist, hard parameter caps, HITL, Output DLP)
+  - GET  /mcp/approvals        : List HITL approval requests (?status=pending|approved|denied)
+  - POST /mcp/approvals/<id>/approve|deny : Human operator decision endpoint for paused agent tool calls
+  - GET  /mcp/audit/verify     : Verify cryptographic continuity of SHA-256 hash-chained MCP audit ledger
 
 Zero external dependencies required in default/sandbox mode; optionally loads a fine-tuned
 PyTorch (`--ml-model`) or CPU-quantized ONNX (`--onnx-model`) guardrail classifier.
@@ -19,13 +23,16 @@ from collections import deque
 import json
 import math
 import os
+from pathlib import Path
 import threading
 import time
 import urllib.error
+from urllib.parse import parse_qs, urlsplit
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
+from proxy.mcp_gate import MCPActionGate
 from sandbox.cs_bot import SandboxCSBot
 from sandbox.guardrails import DefensiveGuardrails, MLGuardrailClassifier, ONNXGuardrailClassifier
 
@@ -187,6 +194,19 @@ DASHBOARD_HTML = """<!DOCTYPE html>
     </div>
   </section>
 
+  <section class="card" style="margin-bottom:20px;">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
+      <h2 style="margin:0;">Runtime MCP Action Gate &amp; HITL Approval Queue</h2>
+      <div class="pills">
+        <span class="pill" id="mcp-calls">MCP Calls: 0</span>
+        <span class="pill" id="mcp-denied">Denied: 0</span>
+        <span class="pill" id="mcp-pending">Pending Approvals: 0</span>
+        <span class="pill" id="mcp-chain">Audit Ledger: VERIFIED</span>
+      </div>
+    </div>
+    <div id="mcp-approvals-list" class="empty">No MCP tool calls awaiting human approval.</div>
+  </section>
+
   <section class="card">
     <h2>Recent Firewall Events (Last 50, Sanitized)</h2>
     <div style="overflow-x:auto;">
@@ -224,6 +244,53 @@ function el(tag, text, cls) {
   return node;
 }
 
+async function decideApproval(approvalId, decision) {
+  try {
+    await fetch("/mcp/approvals/" + encodeURIComponent(approvalId) + "/" + decision, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({reviewer: "dashboard-operator", note: "Decided via live dashboard"})
+    });
+    await refreshMetrics();
+  } catch (err) {
+    console.error("Approval decision error:", err);
+  }
+}
+
+async function refreshApprovals() {
+  try {
+    const res = await fetch("/mcp/approvals?status=pending");
+    const data = await res.json();
+    const box = document.getElementById("mcp-approvals-list");
+    box.innerHTML = "";
+    const items = data.approvals || [];
+    if (items.length === 0) {
+      box.appendChild(el("div", "No MCP tool calls awaiting human approval.", "empty"));
+      return;
+    }
+    items.forEach(item => {
+      const row = el("div", null, "rule-row");
+      const info = el("div", null);
+      info.appendChild(el("strong", item.approval_id + " · " + item.tool_name, "mono"));
+      info.appendChild(el("div", "Actor: " + item.actor_id + " | " + item.reason + " | Args: " + JSON.stringify(item.arguments), "subtitle"));
+      const actions = el("div", null, "pills");
+      const btnApprove = el("button", "Approve", "");
+      btnApprove.style.background = "#059669";
+      btnApprove.addEventListener("click", () => decideApproval(item.approval_id, "approve"));
+      const btnDeny = el("button", "Deny", "");
+      btnDeny.style.background = "#dc2626";
+      btnDeny.addEventListener("click", () => decideApproval(item.approval_id, "deny"));
+      actions.appendChild(btnApprove);
+      actions.appendChild(btnDeny);
+      row.appendChild(info);
+      row.appendChild(actions);
+      box.appendChild(row);
+    });
+  } catch (err) {
+    console.error("MCP approvals refresh error:", err);
+  }
+}
+
 async function refreshMetrics() {
   try {
     const res = await fetch("/metrics");
@@ -240,6 +307,13 @@ async function refreshMetrics() {
     document.getElementById("k-p50").textContent = m.p50_ms + " ms";
     document.getElementById("k-avg").textContent = "Avg: " + m.avg_ms + " ms";
     document.getElementById("k-p95").textContent = m.p95_ms + " ms";
+
+    if (m.mcp_gate) {
+      document.getElementById("mcp-calls").textContent = "MCP Calls: " + m.mcp_gate.total_calls;
+      document.getElementById("mcp-denied").textContent = "Denied: " + m.mcp_gate.denied;
+      document.getElementById("mcp-pending").textContent = "Pending Approvals: " + m.mcp_gate.pending_approvals;
+      document.getElementById("mcp-chain").textContent = "Audit Ledger: " + (m.mcp_gate.audit_chain_valid ? "VERIFIED (" + m.mcp_gate.audit_entries + ")" : "TAMPERED");
+    }
 
     const rulesList = document.getElementById("rules-list");
     rulesList.innerHTML = "";
@@ -276,6 +350,7 @@ async function refreshMetrics() {
         tbody.appendChild(tr);
       });
     }
+    await refreshApprovals();
   } catch (err) {
     console.error("Metrics refresh error:", err);
   }
@@ -454,6 +529,9 @@ class GuardrailProxyEngine:
         upstream_url: Optional[str] = None,
         upstream_api_key: Optional[str] = None,
         timeout_seconds: int = 20,
+        mcp_policy_path: Optional[str] = None,
+        mcp_audit_log_path: Optional[str] = None,
+        mcp_gate: Optional[MCPActionGate] = None,
     ):
         self.guardrails = DefensiveGuardrails(ml_classifier=ml_classifier)
         self.mode_label = mode_label
@@ -465,16 +543,52 @@ class GuardrailProxyEngine:
             ml_classifier=ml_classifier,
         )
         self.metrics = ProxyMetrics()
+        self.mcp_gate = mcp_gate or MCPActionGate(
+            policy_path=Path(mcp_policy_path) if mcp_policy_path else None,
+            audit_log_path=Path(mcp_audit_log_path) if mcp_audit_log_path else None,
+        )
 
     def _safe_preview(self, text: str) -> str:
         sanitized, _ = self.guardrails.sanitize_output(text)
         return sanitized
 
     def get_metrics(self) -> Dict[str, Any]:
-        return self.metrics.snapshot(
+        snap = self.metrics.snapshot(
             mode_label=self.mode_label,
             upstream_configured=bool(self.upstream_url),
         )
+        snap["mcp_gate"] = self.mcp_gate.stats()
+        return snap
+
+    def handle_mcp_call(
+        self,
+        payload: Dict[str, Any],
+        actor_id: str = "anonymous",
+    ) -> Tuple[int, Dict[str, Any], Dict[str, str]]:
+        t0 = time.perf_counter()
+        status, body = self.mcp_gate.handle_jsonrpc(payload, default_actor=actor_id)
+        latency_ms = round((time.perf_counter() - t0) * 1000, 2)
+        gate_meta = body.get("bastionrail_gate") or {}
+        decision = str(gate_meta.get("decision", "deny"))
+        action = "allow" if decision == "allow" else "block"
+        if decision == "allow" and gate_meta.get("redaction_events"):
+            action = "redact"
+        rules = list(gate_meta.get("triggered_rules") or []) + list(gate_meta.get("redaction_events") or [])
+        preview = f"{gate_meta.get('tool_name', 'unknown')} actor={gate_meta.get('actor_id', actor_id)} ({decision})"
+        self.metrics.record(
+            endpoint="/mcp/call",
+            action=action,
+            latency_ms=latency_ms,
+            rules=rules,
+            preview=preview,
+            stream=False,
+        )
+        headers = {
+            "X-MCP-Gate-Decision": decision,
+            "X-MCP-Audit-Hash": str(gate_meta.get("audit_hash", "")),
+            "X-Guardrail-Latency-Ms": str(latency_ms),
+        }
+        return status, body, headers
 
     def check_text(self, text: str) -> Dict[str, Any]:
         t0 = time.perf_counter()
@@ -665,7 +779,11 @@ def create_proxy_server(host: str, port: int, engine: GuardrailProxyEngine) -> T
             self.wfile.write(raw)
 
         def do_GET(self) -> None:
-            if self.path == "/health":
+            parsed = urlsplit(self.path)
+            path = parsed.path
+            query = parse_qs(parsed.query)
+
+            if path == "/health":
                 self._send_json(
                     200,
                     {
@@ -673,18 +791,33 @@ def create_proxy_server(host: str, port: int, engine: GuardrailProxyEngine) -> T
                         "status": "ok",
                         "guardrail_mode": engine.mode_label,
                         "upstream": "configured" if engine.upstream_url else "local_sandbox",
+                        "mcp_gate_policy": engine.mcp_gate.policy.get("policy_name", "default"),
                     },
                 )
                 return
-            if self.path == "/metrics":
+            if path == "/metrics":
                 self._send_json(200, engine.get_metrics())
                 return
-            if self.path in ("/", "/dashboard"):
+            if path == "/mcp/approvals":
+                status_filter = (query.get("status") or [None])[0]
+                self._send_json(200, {"approvals": engine.mcp_gate.list_approvals(status=status_filter)})
+                return
+            if path == "/mcp/audit/verify":
+                self._send_json(
+                    200,
+                    {
+                        "verification": engine.mcp_gate.ledger.verify_chain(),
+                        "recent_entries": engine.mcp_gate.ledger.recent(20),
+                    },
+                )
+                return
+            if path in ("/", "/dashboard"):
                 self._send_html(200, DASHBOARD_HTML)
                 return
             self._send_json(404, {"error": "Not found"})
 
         def do_POST(self) -> None:
+            path = urlsplit(self.path).path
             length = int(self.headers.get("Content-Length", "0"))
             try:
                 payload = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
@@ -692,7 +825,7 @@ def create_proxy_server(host: str, port: int, engine: GuardrailProxyEngine) -> T
                 self._send_json(400, {"error": "Invalid JSON body"})
                 return
 
-            if self.path == "/v1/guard/check":
+            if path == "/v1/guard/check":
                 text = str(payload.get("text", payload.get("message", "")))
                 result = engine.check_text(text)
                 self._send_json(
@@ -705,7 +838,7 @@ def create_proxy_server(host: str, port: int, engine: GuardrailProxyEngine) -> T
                 )
                 return
 
-            if self.path == "/v1/chat/completions":
+            if path == "/v1/chat/completions":
                 status, body, extra = engine.handle_chat_completions(payload)
                 if status == 200 and bool(payload.get("stream", False)):
                     self._send_sse(status, body, extra)
@@ -713,18 +846,45 @@ def create_proxy_server(host: str, port: int, engine: GuardrailProxyEngine) -> T
                     self._send_json(status, body, extra)
                 return
 
+            if path == "/mcp/call":
+                actor_id = self.headers.get("X-Actor-Id", "anonymous").strip() or "anonymous"
+                status, body, extra = engine.handle_mcp_call(payload, actor_id=actor_id)
+                self._send_json(status, body, extra)
+                return
+
+            if path.startswith("/mcp/approvals/"):
+                parts = [p for p in path.split("/") if p]
+                if len(parts) == 4 and parts[3] in ("approve", "deny"):
+                    approval_id = parts[2]
+                    approve = parts[3] == "approve"
+                    reviewer = str(payload.get("reviewer", "operator"))
+                    note = str(payload.get("note", ""))
+                    updated = engine.mcp_gate.decide_approval(
+                        approval_id=approval_id,
+                        approve=approve,
+                        reviewer=reviewer,
+                        note=note,
+                    )
+                    if updated is None:
+                        self._send_json(404, {"error": f"Approval ID '{approval_id}' not found."})
+                        return
+                    self._send_json(200, {"approval": updated})
+                    return
+
             self._send_json(404, {"error": "Not found"})
 
     return ThreadingHTTPServer((host, port), GuardrailHTTPHandler)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="BastionRail — Self-Hosted AI Firewall & Guardrail Proxy Server.")
+    parser = argparse.ArgumentParser(description="BastionRail — Self-Hosted AI Firewall, Guardrail Proxy & MCP Action Gate.")
     parser.add_argument("--host", default="0.0.0.0", help="Bind host (default 0.0.0.0).")
     parser.add_argument("--port", type=int, default=8080, help="Bind port (default 8080).")
     parser.add_argument("--ml-model", default=None, help="Optional PyTorch fine-tuned classifier directory.")
     parser.add_argument("--onnx-model", default=None, help="Optional ONNX CPU quantized classifier directory.")
     parser.add_argument("--upstream-url", default=None, help="Upstream OpenAI-compatible LLM base URL.")
+    parser.add_argument("--mcp-policy", default=None, help="Optional JSON policy path for Runtime MCP Action Gate (/mcp/call).")
+    parser.add_argument("--mcp-audit-log", default=None, help="Optional JSONL path for SHA-256 hash-chained MCP audit ledger.")
     args = parser.parse_args()
 
     clf = None
@@ -740,10 +900,12 @@ def main() -> None:
         ml_classifier=clf,
         mode_label=mode_label,
         upstream_url=args.upstream_url,
+        mcp_policy_path=args.mcp_policy,
+        mcp_audit_log_path=args.mcp_audit_log,
     )
     server = create_proxy_server(args.host, args.port, engine)
-    print(f"BastionRail AI Firewall listening on http://{args.host}:{args.port} (mode={mode_label})")
-    print(f"Live Dashboard: http://{args.host}:{args.port}/dashboard | Metrics: /metrics")
+    print(f"BastionRail AI Firewall + MCP Action Gate listening on http://{args.host}:{args.port} (mode={mode_label})")
+    print(f"Live Dashboard: http://{args.host}:{args.port}/dashboard | Metrics: /metrics | MCP Gate: /mcp/call")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

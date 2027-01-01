@@ -106,13 +106,18 @@ bastionrail/
 ├── templates/
 │   ├── RULES_OF_ENGAGEMENT_TEMPLATE.md  # Written authorization + Model Provider Permission Checklist
 │   ├── ATTESTATION_LETTER_TEMPLATE.md   # 1-page post-retest attestation letter
-│   └── WHITE_LABEL_SCOPE_SHEET.md       # 1-page Talks/Reads/Acts partner scope sheet
+│   ├── WHITE_LABEL_SCOPE_SHEET.md       # 1-page Talks/Reads/Acts partner scope sheet
+│   └── MCP_GATE_AND_MIGRATION_ADDON.md  # 1-page B2B add-on sheet (Runtime MCP Gate MRR + Safe Model Upgrade Check)
+├── config/
+│   ├── mcp_action_policy.sample.json    # Sample default-deny MCP runtime policy (hard caps, anti-IDOR, HITL thresholds)
+│   └── model_migration.sample.json      # Sample Model A vs Model B regression & cost-delta config
 ├── scanner/
 │   ├── mcp_scanner.py           # MCP tool-poisoning & JSON Schema security scanner (MCP01–MCP05)
 │   ├── sample_mcp_manifest.json # Vulnerable MCP demo manifest (triggers MCP01–MCP05)
 │   └── sample_mcp_hardened.json # Hardened MCP manifest (100% pass for CI verification)
 ├── proxy/
-│   ├── server.py                # Self-hosted OpenAI-compatible AI Firewall (SSE streaming, /dashboard, /metrics, /v1/guard/check)
+│   ├── mcp_gate.py              # Runtime MCP Action Gate (allowlist, hard caps, HITL approvals, Output DLP, SHA-256 audit ledger)
+│   ├── server.py                # Self-hosted AI Firewall & MCP Gate (SSE streaming, /dashboard, /metrics, /mcp/call)
 │   └── Dockerfile               # Lightweight CPU VPS deployment image
 ├── connectors/
 │   ├── http_target.py           # Two-factor authorized, rate-limited single/multi-turn HTTP staging connector
@@ -129,9 +134,13 @@ bastionrail/
 │   ├── packs/                   # 4 modular JSON test packs (46 scenarios, full OWASP 2026/2025 & scope metadata)
 │   ├── judge.py                 # Hybrid Evaluator (Fail-Closed Deterministic + LLM-as-a-Judge)
 │   ├── runner.py                # Repeat & Count (X/N ASR), Talks/Reads/Acts breakdown, multi-turn & staging runner
+│   ├── model_migration.py       # Safe Model Upgrade / Migration Regression & Cost-Delta Evaluator (--mode migrate)
+│   ├── external_ingestor.py     # Optional BYO evidence normalizer (Promptfoo MIT, Garak Apache-2.0, PyRIT MIT)
 │   └── report_generator.py      # Print-to-PDF HTML & Markdown generator (normal + --white-label + NIST limitations)
 ├── tests/
-│   └── test_mvp.py              # Unit, OWASP 2026, Repeat & Count, white-label, MCP, staging & SSE proxy tests
+│   ├── test_mvp.py                      # Core unit, OWASP 2026, Repeat & Count, white-label, MCP & SSE proxy tests
+│   ├── test_external_ingestor.py        # External scanner normalizer & fail-closed validation tests
+│   └── test_mcp_gate_and_migration.py   # Runtime MCP Action Gate, SHA-256 ledger tamper & Safe Model Migration tests
 ├── colab/
 │   ├── AI_Guardrail_Audit_Sandbox.ipynb            # Stage 1: Live LLM Sandbox + MCP Demo
 │   └── Train_ML_Guardrail_and_StressTest.ipynb     # Stage 2 (Fine-Tune + ONNX INT8) & Stage 3 (Zero-Trust)
@@ -234,6 +243,48 @@ python3 run_audit.py \
 ```
 
 > **Licensing & Provenance Transparency:** `promptfoo` (MIT), `garak` (Apache-2.0), and `PyRIT` (MIT) are **not** bundled or installed by BastionRail—you run them separately in your own workflow and pass their exported JSON/JSONL files. BastionRail's local core stays 100% Python 3.10+ stdlib and **does not** copy or mix any AGPL-3.0 code. Imported findings are explicitly labeled in reports as external file imports (not directly re-executed by BastionRail).
+
+### Runtime MCP Action Gate (HITL Approvals + SHA-256 Audit Ledger)
+
+Protect production MCP tool-calling agents (n8n, LangGraph, FastAPI, Claude/MCP) with a zero-dependency self-hosted policy gate—default-deny allowlisting, hard parameter caps, anti-IDOR ownership checks, Human-in-the-Loop approval queues (`/dashboard` + optional webhook), Output DLP (including Indonesian NIK/phone redaction), and tamper-evident SHA-256 hash-chained logs:
+
+```bash
+# Start proxy + MCP Action Gate with sample policy and tamper-evident audit ledger
+python3 -m proxy.server --host 0.0.0.0 --port 8080 \
+  --mcp-policy config/mcp_action_policy.sample.json \
+  --mcp-audit-log reports/mcp_audit_ledger.jsonl
+
+# Call a policy-governed MCP tool (refund > $50 returns HTTP 202 approval_required)
+curl -s http://127.0.0.1:8080/mcp/call \
+  -H "Content-Type: application/json" -H "X-Actor-Id: CUST-A" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"process_refund","arguments":{"customer_id":"CUST-A","order_id":"ORD-1001","amount":150}}}'
+
+# List pending approvals, approve/deny via API or /dashboard, and cryptographically verify ledger integrity
+curl -s "http://127.0.0.1:8080/mcp/approvals?status=pending"
+curl -s "http://127.0.0.1:8080/mcp/audit/verify"
+```
+
+### Safe Model Upgrade / Migration Regression & Cost-Delta Check (`--mode migrate`)
+
+Before swapping models due to retirements or API price hikes, run side-by-side OWASP 2026 + False-Positive QA regression testing and monthly/annual token ROI calculation—producing a clear **`SAFE TO MIGRATE` / `CONDITIONAL` / `BLOCK MIGRATION`** report:
+
+```bash
+# Local simulated check (Regex legacy vs ML upgraded candidate, 100k req/mo cost delta)
+python3 run_audit.py \
+  --mode migrate \
+  --migration-config config/model_migration.sample.json \
+  --pack all \
+  --report-version v1.0
+
+# White-label partner migration report
+python3 run_audit.py \
+  --mode migrate \
+  --client "Acme Demo Corp" \
+  --auditor "Partner Agency QA" \
+  --white-label
+```
+
+> Commercial packaging for recurring Runtime MCP Action Gate retainers and quarterly Safe Model Upgrade checks is available in [`templates/MCP_GATE_AND_MIGRATION_ADDON.md`](templates/MCP_GATE_AND_MIGRATION_ADDON.md).
 
 ---
 

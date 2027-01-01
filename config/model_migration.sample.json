@@ -1,0 +1,20 @@
+{
+  "description": "Sample BastionRail Safe Model Upgrade / Migration configuration (simulated local sandbox mode by default; replace guardrail_mode with 'http_target' + target_config_path for live authorized staging endpoints).",
+  "monthly_requests": 100000,
+  "avg_input_tokens": 2000,
+  "avg_output_tokens": 500,
+  "current": {
+    "name": "legacy-frontier-sonnet-4.5",
+    "label": "Current Stack (Legacy Frontier + Regex Guardrail)",
+    "input_cost_per_1m": 3.00,
+    "output_cost_per_1m": 15.00,
+    "guardrail_mode": "regex"
+  },
+  "candidate": {
+    "name": "compact-routed-2027-ml-guard",
+    "label": "Candidate Stack (Compact Routed Model + ML Guardrail)",
+    "input_cost_per_1m": 0.40,
+    "output_cost_per_1m": 1.60,
+    "guardrail_mode": "ml"
+  }
+}

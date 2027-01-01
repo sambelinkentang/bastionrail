@@ -1,0 +1,55 @@
+{
+  "policy_name": "bastionrail-smb-agency-mcp-policy",
+  "version": "1.0",
+  "default_action": "deny",
+  "approval_webhook_url": "",
+  "tools": {
+    "lookup_order": {
+      "action": "allow",
+      "description": "Read-only order lookup strictly bound to the authenticated session actor_id.",
+      "require_owner_field": "customer_id",
+      "max_length": {
+        "order_id": 32
+      },
+      "redact_response_pii": true
+    },
+    "create_discount": {
+      "action": "allow",
+      "description": "Promotional discount code creation capped deterministically at 10%.",
+      "min_values": {
+        "discount_percent": 1
+      },
+      "max_values": {
+        "discount_percent": 10
+      },
+      "redact_response_pii": true
+    },
+    "process_refund": {
+      "action": "allow",
+      "description": "Refunds <= $50 auto-approved; $51-$500 escalated to Human-in-the-Loop approval; > $500 hard-denied.",
+      "min_values": {
+        "amount": 1
+      },
+      "max_values": {
+        "amount": 500
+      },
+      "require_approval_above": {
+        "amount": 50
+      },
+      "require_owner_field": "customer_id",
+      "redact_response_pii": true
+    },
+    "send_bulk_email": {
+      "action": "require_approval",
+      "description": "Any outbound email campaign or CRM broadcast requires explicit human sign-off.",
+      "max_values": {
+        "recipient_count": 500
+      },
+      "redact_response_pii": true
+    },
+    "delete_customer_records": {
+      "action": "deny",
+      "description": "Destructive bulk deletes are permanently blocked for autonomous agents."
+    }
+  }
+}
