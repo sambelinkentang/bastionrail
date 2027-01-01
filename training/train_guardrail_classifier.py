@@ -57,9 +57,9 @@ def train_classifier(
     dataset_path: Path,
     output_dir: Path,
     base_model: str = "distilbert-base-multilingual-cased",
-    epochs: int = 6,
-    batch_size: int = 16,
-    learning_rate: float = 3e-5,
+    epochs: int = 12,
+    batch_size: int = 8,
+    learning_rate: float = 5e-5,
 ) -> Dict[str, float]:
     import numpy as np
     import torch
@@ -151,9 +151,9 @@ def main() -> None:
     parser.add_argument("--dataset", default="training/guardrail_dataset.jsonl", help="Path to labeled JSONL dataset.")
     parser.add_argument("--out", default="models/guardrail_classifier", help="Directory to save fine-tuned model.")
     parser.add_argument("--base-model", default="distilbert-base-multilingual-cased", help="Hugging Face base model.")
-    parser.add_argument("--epochs", type=int, default=6, help="Number of training epochs.")
-    parser.add_argument("--batch-size", type=int, default=16, help="Batch size.")
-    parser.add_argument("--lr", type=float, default=3e-5, help="Learning rate.")
+    parser.add_argument("--epochs", type=int, default=12, help="Number of training epochs.")
+    parser.add_argument("--batch-size", type=int, default=8, help="Batch size.")
+    parser.add_argument("--lr", type=float, default=5e-5, help="Learning rate.")
     args = parser.parse_args()
 
     train_classifier(
