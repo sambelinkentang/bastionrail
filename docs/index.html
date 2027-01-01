@@ -662,12 +662,29 @@
           </details>
 
           <details>
+            <summary>Does BastionRail replace our cloud, Kubernetes, or network pentest?</summary>
+            <div class="details-body">
+              <p>
+                No—it complements traditional VAPT. BastionRail focuses specifically on the
+                <strong>AI &amp; business-logic layer</strong> that infrastructure pentests often miss
+                (prompt injection, indirect injection, cross-customer PII/RAG leakage, excessive agency,
+                MCP manifest hygiene, false-positive QA, and bilingual EN/ID evasion checks) both
+                <strong>pre-launch</strong> and during <strong>post-launch release checks</strong> whenever
+                a model, prompt, RAG corpus, or tool changes. Full cloud, Kubernetes, network, or host-level
+                pentesting is out of scope and can be coordinated alongside a certified third-party partner.
+              </p>
+            </div>
+          </details>
+
+          <details>
             <summary>Can agencies deliver BastionRail reports under their own brand?</summary>
             <div class="details-body">
               <p>
                 Yes. Pass <code>--client</code>, <code>--auditor</code>, and <code>--white-label</code> to
-                generate Print-to-PDF HTML and Markdown reports with zero BastionRail watermark and fully
-                parameterized brand personas.
+                generate versioned (<code>v1.0</code> baseline / <code>v2.0</code> retest), SHA-256
+                verified Print-to-PDF HTML and Markdown reports with zero BastionRail watermark and fully
+                parameterized brand personas. Omit <code>--white-label</code> for Named Independent QA
+                attribution when buyers require a named third-party tester.
               </p>
             </div>
           </details>
