@@ -20,7 +20,7 @@ Hasil laporan otomatis tersimpan di:
 - `reports/sample_audit_report.html` (buka di browser lalu **Print → Save as PDF** untuk dikirim ke calon klien)
 
 ## Cara Menjalankan di Google Colab (GPU T4)
-1. Upload `colab/AI_Guardrail_Audit_Sandbox.ipynb` ke Google Colab.
+1. Buka langsung di Google Colab: [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sambelinkentang/ai-guardrail-audit-mvp/blob/main/colab/AI_Guardrail_Audit_Sandbox.ipynb)
 2. Pilih **Runtime → Change runtime type → T4 GPU**.
 3. Jalankan sel secara berurutan untuk menguji baik mode simulasi lokal maupun model LLM *open-weights* (misalnya `Qwen/Qwen2.5-3B-Instruct`), lalu unduh laporan HTML-nya.
 
