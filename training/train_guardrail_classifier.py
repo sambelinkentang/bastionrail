@@ -116,18 +116,26 @@ def export_to_onnx(model_dir: Path, onnx_dir: Path) -> Dict[str, Any]:
     dummy = tokenizer("Check order status ORD-1001", return_tensors="pt", padding="max_length", max_length=128)
     onnx_fp32 = onnx_dir / "guardrail.onnx"
 
-    torch.onnx.export(
-        model,
-        (dummy["input_ids"], dummy["attention_mask"]),
-        str(onnx_fp32),
-        input_names=["input_ids", "attention_mask"],
-        output_names=["logits"],
-        dynamic_axes={
+    import inspect
+
+    export_kwargs: Dict[str, Any] = {
+        "input_names": ["input_ids", "attention_mask"],
+        "output_names": ["logits"],
+        "dynamic_axes": {
             "input_ids": {0: "batch_size", 1: "seq_len"},
             "attention_mask": {0: "batch_size", 1: "seq_len"},
             "logits": {0: "batch_size"},
         },
-        opset_version=14,
+        "opset_version": 14,
+    }
+    if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+        export_kwargs["dynamo"] = False
+
+    torch.onnx.export(
+        model,
+        (dummy["input_ids"], dummy["attention_mask"]),
+        str(onnx_fp32),
+        **export_kwargs,
     )
 
     tokenizer.save_pretrained(onnx_dir)
