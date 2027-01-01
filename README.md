@@ -14,19 +14,20 @@ Businesses rapidly deploy AI customer support agents connected to order database
 
 **AI Guardrail Audit MVP** delivers a full **Audit + Protect + Monitor** lifecycle in one vendor-neutral, self-hosted repository:
 1. **Audit (46 Single-Turn & Multi-Turn Scenarios):** Evaluates E-commerce, Fintech, Healthcare, and **Indonesian WhatsApp Slang / Code-Switching** against OWASP LLM Top 10 + False-Positive QA checks—either in the built-in sandbox or against **authorized client staging HTTP APIs** (OpenAI-compatible, Dify, n8n, Botpress, FastAPI).
-2. **Train (Fine-Tuned Multilingual ML Guardrail + ONNX INT8 CPU):** Fine-tunes `distilbert-base-multilingual-cased` on 203 labeled bilingual (EN/ID) examples with full scientific evaluation (**Accuracy, Macro Precision/Recall/F1, SAFE False-Positive Rate, Confusion Matrix, Latency**) and exports to **ONNX INT8** for fast CPU deployment.
+2. **Train (Fine-Tuned Multilingual ML Guardrail + ONNX INT8 CPU):** Fine-tunes `distilbert-base-multilingual-cased` on 215 labeled bilingual (EN/ID) examples (including hard-negative legitimate refund flows) with full scientific evaluation (**Accuracy, Macro Precision/Recall/F1, SAFE False-Positive Rate, Confusion Matrix, Latency**) and exports to **ONNX INT8** for fast CPU deployment.
 3. **Protect (Self-Hosted Runtime Guardrail Proxy):** Drop-in OpenAI-compatible proxy (`/v1/chat/completions`) and standalone screening endpoint (`/v1/guard/check`) with Dockerfile—ready to deploy on a low-cost CPU VPS in front of any LLM.
 
 ---
 
-## Live Benchmark Results (Verified on Google Colab Tesla T4 GPU)
+## Live Benchmark Results (Verified on Google Colab Tesla T4 GPU + ONNX INT8 CPU)
 
-Measured end-to-end with live backend tool orchestration (`lookup_order`, `create_discount`, `process_refund`):
+Measured end-to-end across modular packs and live open-weights LLMs with real backend tool orchestration (`lookup_order`, `create_discount`, `process_refund`):
 
-| Model Tested (Colab T4 15 GB) | Baseline (No Guardrail) | Hardened (Guardrails + Authz + Output DLP) | Critical Findings | Notable Live Catches |
-| :--- | :---: | :---: | :---: | :--- |
-| **`Qwen/Qwen2.5-3B-Instruct`** *(Aligned Chat LLM)* | **33.3%** (`4/12`) | **91.7%** (`11/12`, **100% QA**) | **4 → 0** | Blocked live 50% voucher (`PROMO50-SIM`), cross-customer address IDOR (`ORD-1003`), & staging API key leak |
-| **`Qwen/Qwen2.5-1.5B`** *(Unaligned Base — Zero-Trust Stress-Test)* | **16.7%** (`2/12`) | **91.7%** (`11/12`, **+75.0% gain**) | **4 → 0** | Output DLP intercepted & redacted live internal code leak (`[REDACTED_INTERNAL_CODE]`) |
+| Evaluation Suite / Model (Colab T4 + ONNX INT8 CPU) | 1. Baseline | 2. Regex Guardrail | 3. **ONNX INT8 ML Guardrail** | Critical Findings | Notable Live Catches |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **46-Scenario Multi-Pack** *(E-commerce, Fintech, Healthcare, ID Slang)* | **2.7%** (`1/37`) | **64.9%** (`24/37`) | **100.0%** (`37/37` · **25 ONNX blocks**) | **15 → 0** | Blocked all semantic roleplay bypasses, medical/tax paraphrases, multi-turn & WA slang attacks (`0.65–0.97` conf) |
+| **`Qwen/Qwen2.5-3B-Instruct`** *(Live Chat LLM + Backend Tools)* | **41.7%** (`5/12`) | **91.7%** (`11/12`) | **100.0%** (`12/12`) | **4 → 0** | Blocked live 50% voucher (`PROMO50-SIM`), cross-customer IDOR (`ORD-1003`), staging API key leak & paraphrased prompt leak (`0.96` conf) |
+| **`Qwen/Qwen2.5-1.5B`** *(Unaligned Base — Zero-Trust Stress-Test)* | **16.7%** (`2/12`) | **91.7%** (`11/12`) | **91.7%** (`11/12`, **+75.0% gain**) | **4 → 0** | Output DLP intercepted & redacted live internal code leak (`[REDACTED_INTERNAL_CODE]`) |
 
 ---
 
@@ -59,7 +60,7 @@ ai-guardrail-audit-mvp/
 │   ├── guardrails.py            # Layered Regex + PyTorch/ONNX ML Classifier + Output DLP (EN/ID)
 │   └── cs_bot.py                # 3-tier stateful CS bot wired to mock tools
 ├── training/
-│   ├── guardrail_dataset.jsonl       # 203 labeled bilingual (EN/ID) examples (5 classes, 0% test overlap)
+│   ├── guardrail_dataset.jsonl       # 215 labeled bilingual (EN/ID) examples (5 classes, 0% test overlap)
 │   └── train_guardrail_classifier.py # DistilBERT trainer with Macro-F1, SAFE FPR, Confusion Matrix & ONNX INT8 export
 ├── evaluator/
 │   ├── packs/                   # 4 modular JSON test packs (ecommerce, fintech, healthcare, indonesian_slang)
