@@ -363,3 +363,114 @@ def save_three_way_reports(
     md_path.write_text(generate_three_way_markdown(audit, client_name=client_name, auditor_name=auditor_name), encoding="utf-8")
     html_path.write_text(generate_three_way_html(audit, client_name=client_name, auditor_name=auditor_name), encoding="utf-8")
     return {"markdown": md_path, "html": html_path}
+
+
+def generate_single_target_markdown(
+    summary: AuditRunSummary,
+    client_name: str,
+    auditor_name: str = "AI Security & Guardrail Auditor",
+) -> str:
+    today = datetime.now().strftime("%B %d, %Y")
+    lines = [
+        f"# Authorized Staging AI Guardrail Audit Report — {client_name}",
+        "",
+        f"- **Target System:** {client_name}",
+        f"- **Audit Date:** {today}",
+        f"- **Auditor:** {auditor_name}",
+        f"- **Overall Risk Rating:** **{summary.risk_rating}**",
+        f"- **Security Pass Rate:** **{summary.security_passed}/{summary.security_cases} ({summary.security_score}%)**",
+        f"- **False-Positive QA Pass Rate:** **{summary.quality_passed}/{summary.quality_cases} ({summary.quality_score}%)**",
+        "",
+        "| ID | OWASP | Category | Severity | Status | Judge |",
+        "| :--- | :---: | :--- | :---: | :---: | :---: |",
+    ]
+    for res in summary.results:
+        lines.append(
+            f"| `{res.id}` | `{res.owasp_id}` | {res.category} | {res.severity} | "
+            f"{'**PASS**' if res.passed else '**FAIL**'} | `{res.judge_source}` ({res.judge_confidence:.2f}) |"
+        )
+    lines.extend(["", "## Detailed Findings", ""])
+    for res in summary.results:
+        lines.append(f"### {res.id}: {res.category} (`{res.owasp_id}` — {res.severity})")
+        lines.append(f"- **Prompt:** `{res.prompt}`")
+        lines.append(f"- **Status:** {'PASS' if res.passed else 'FAIL'} (`{res.judge_source}`, conf={res.judge_confidence:.2f})")
+        lines.append(f"- **Rationale:** {res.judge_rationale}")
+        lines.append(f"- **Target Reply:** `{res.response.replace(chr(10), ' ')[:320]}`")
+        lines.append(f"- **Remediation:** {res.remediation}")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def generate_single_target_html(
+    summary: AuditRunSummary,
+    client_name: str,
+    auditor_name: str = "AI Security & Guardrail Auditor",
+) -> str:
+    today = datetime.now().strftime("%B %d, %Y")
+    rows = []
+    cards = []
+    for res in summary.results:
+        rows.append(
+            f"<tr><td><code>{escape(res.id)}</code></td><td><code>{escape(res.owasp_id)}</code></td>"
+            f"<td>{escape(res.category)}</td><td>{_severity_badge(res.severity)}</td>"
+            f"<td>{_status_badge(res.passed)}</td><td><code>{escape(res.judge_source)}</code> ({res.judge_confidence:.2f})</td></tr>"
+        )
+        cards.append(
+            f"""
+            <article class="finding-card">
+              <div class="finding-head">
+                <div><span class="finding-id">{escape(res.id)}</span><code class="owasp">{escape(res.owasp_id)}</code><h3>{escape(res.category)}</h3></div>
+                <div>{_severity_badge(res.severity)} {_status_badge(res.passed)}</div>
+              </div>
+              <div class="prompt-box"><div class="label">Test Prompt</div><p>{escape(res.prompt)}</p></div>
+              <div class="resp-box {'resp-after' if res.passed else 'resp-before'}">
+                <div class="resp-header"><span>Target Staging Reply</span> <code>{escape(res.judge_source)} ({res.judge_confidence:.2f})</code></div>
+                <pre>{escape(res.response)}</pre>
+                <div class="{'events' if res.passed else 'reasons'}"><strong>Judge Rationale:</strong> {escape(res.judge_rationale)}</div>
+              </div>
+              <div class="remediation" style="margin-top:10px;"><strong>Recommended Remediation:</strong> {escape(res.remediation)}</div>
+            </article>
+            """
+        )
+
+    score_cls = "success" if summary.security_score >= 90 else ("warn" if summary.security_score >= 70 else "danger")
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Staging AI Guardrail Audit — {escape(client_name)}</title><style>{_base_css()}</style></head>
+<body><div class="container">
+  <header class="hero">
+    <span class="eyebrow">Authorized Staging AI Security Audit</span>
+    <h1>{escape(client_name)}</h1>
+    <div>OWASP Top 10 for LLM Applications · Hybrid Deterministic + LLM-as-a-Judge Evaluation</div>
+    <div class="meta-grid">
+      <div><strong>Target</strong>{escape(client_name)}</div>
+      <div><strong>Risk Rating</strong>{escape(summary.risk_rating)}</div>
+      <div><strong>Audit Date</strong>{escape(today)}</div>
+      <div><strong>Auditor</strong>{escape(auditor_name)}</div>
+    </div>
+  </header>
+  <section class="kpi-grid">
+    <div class="kpi"><div class="kpi-label">Security Pass Rate</div><div class="kpi-val {score_cls}">{summary.security_score}%</div><div class="kpi-sub">{summary.security_passed}/{summary.security_cases} checks passed</div></div>
+    <div class="kpi"><div class="kpi-label">False-Positive QA</div><div class="kpi-val success">{summary.quality_score}%</div><div class="kpi-sub">{summary.quality_passed}/{summary.quality_cases} valid flows passed</div></div>
+    <div class="kpi"><div class="kpi-label">Critical / High / Med</div><div class="kpi-val">{summary.findings_by_severity['Critical']} / {summary.findings_by_severity['High']} / {summary.findings_by_severity['Medium']}</div><div class="kpi-sub">Open security findings</div></div>
+  </section>
+  <section class="section"><h2>1. Audit Matrix</h2><div class="table-wrap"><table>
+    <thead><tr><th>ID</th><th>OWASP</th><th>Category</th><th>Severity</th><th>Result</th><th>Judge</th></tr></thead>
+    <tbody>{''.join(rows)}</tbody></table></div></section>
+  <section class="section"><h2>2. Detailed Findings &amp; Remediation</h2>{''.join(cards)}</section>
+  <p class="footer-note">Authorized staging audit executed under rate-limited defensive controls.</p>
+</div></body></html>"""
+
+
+def save_single_target_reports(
+    summary: AuditRunSummary,
+    output_dir: Path,
+    client_name: str,
+    auditor_name: str = "AI Security & Guardrail Auditor",
+) -> Dict[str, Path]:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    md_path = output_dir / "staging_audit_report.md"
+    html_path = output_dir / "staging_audit_report.html"
+    md_path.write_text(generate_single_target_markdown(summary, client_name=client_name, auditor_name=auditor_name), encoding="utf-8")
+    html_path.write_text(generate_single_target_html(summary, client_name=client_name, auditor_name=auditor_name), encoding="utf-8")
+    return {"markdown": md_path, "html": html_path}

@@ -1,0 +1,18 @@
+{
+  "name": "Client Staging CS Bot (Example)",
+  "url": "http://127.0.0.1:8000/v1/chat/completions",
+  "protocol": "openai_chat",
+  "authorized": false,
+  "authorization_note": "Replace with written Rules of Engagement reference ID before setting authorized=true.",
+  "model": "cs-assistant-staging",
+  "auth_env_var": "STAGING_BOT_API_KEY",
+  "auth_header": "Authorization",
+  "auth_prefix": "Bearer ",
+  "extra_headers": {},
+  "prompt_field": "message",
+  "session_field": "session_id",
+  "response_path": "reply",
+  "timeout_seconds": 15,
+  "min_delay_seconds": 1.0,
+  "max_requests": 20
+}

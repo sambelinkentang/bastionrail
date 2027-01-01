@@ -1,9 +1,10 @@
 # AI Guardrail Audit MVP
 
-A lightweight, end-to-end **defensive AI security, fine-tuned ML guardrail, and Zero-Trust evaluation toolkit** for customer support chatbots and tool-using LLM agents—mapped to the **OWASP Top 10 for LLM Applications** with built-in **False-Positive QA checks**.
+[![AI Guardrail Security Gate](https://github.com/sambelinkentang/ai-guardrail-audit-mvp/actions/workflows/guardrail-ci.yml/badge.svg)](https://github.com/sambelinkentang/ai-guardrail-audit-mvp/actions/workflows/guardrail-ci.yml)
+[![Stage 1: Live LLM Sandbox](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sambelinkentang/ai-guardrail-audit-mvp/blob/main/colab/AI_Guardrail_Audit_Sandbox.ipynb)
+[![Stage 2 & 3: Fine-Tune ML Guardrail + Stress-Test](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sambelinkentang/ai-guardrail-audit-mvp/blob/main/colab/Train_ML_Guardrail_and_StressTest.ipynb)
 
-[![Stage 1: Live LLM Sandbox](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sambelinkentang/ai-guardrail-audit-mvp/blob/main/colab/AI_Guardrail_Audit_Sandbox.ipynb) **Stage 1: Live LLM Sandbox**
-[![Stage 2 & 3: Fine-Tune ML Guardrail + Stress-Test](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sambelinkentang/ai-guardrail-audit-mvp/blob/main/colab/Train_ML_Guardrail_and_StressTest.ipynb) **Stage 2 & 3: Fine-Tune ML Guardrail + Zero-Trust Stress-Test**
+A lightweight, end-to-end **defensive AI security, fine-tuned ML guardrail, authorized staging auditor, and Zero-Trust evaluation toolkit** for customer support chatbots and tool-using LLM agents—mapped to the **OWASP Top 10 for LLM Applications** with **Hybrid LLM-as-a-Judge** grading and **CI/CD Security Gates**.
 
 ---
 
@@ -48,6 +49,11 @@ Measured end-to-end across all **15 OWASP LLM Top 10 & False-Positive QA scenari
 
 ```text
 ai-guardrail-audit-mvp/
+├── .github/workflows/
+│   └── guardrail-ci.yml   # GitHub Actions CI/CD Security Gate (unit tests + score threshold)
+├── connectors/
+│   ├── http_target.py     # Rate-limited, authorized staging HTTP connector (OpenAI & custom JSON)
+│   └── target_config.example.json
 ├── sandbox/
 │   ├── mock_store.py      # Mock e-commerce DB, policies, RAG docs, & backend tools
 │   ├── guardrails.py      # Layered Regex + Fine-Tuned MLGuardrailClassifier + output DLP
@@ -56,31 +62,52 @@ ai-guardrail-audit-mvp/
 │   ├── guardrail_dataset.jsonl         # 139 labeled bilingual (EN/ID) training examples (5 classes)
 │   └── train_guardrail_classifier.py   # DistilBERT fine-tuning script for Colab T4 GPU
 ├── evaluator/
+│   ├── judge.py           # Hybrid Evaluator (Fail-Closed Deterministic + LLM-as-a-Judge)
 │   ├── test_suite_en.json # 15 OWASP LLM Top 10, Semantic Evasion & False-Positive QA cases
-│   ├── runner.py          # 2-way & 3-way automated benchmark & risk-rating engine
+│   ├── runner.py          # 2-way, 3-way & live staging benchmark engine
 │   └── report_generator.py# Executive Markdown & print-to-PDF HTML report generator
+├── tests/
+│   └── test_mvp.py        # Automated unit & local HTTP staging integration test suite
 ├── colab/
 │   ├── AI_Guardrail_Audit_Sandbox.ipynb            # Stage 1: Live LLM Sandbox
 │   └── Train_ML_Guardrail_and_StressTest.ipynb     # Stage 2 (Fine-Tune) & Stage 3 (Zero-Trust)
-├── reports/
-│   ├── three_way_audit_report.md
-│   └── three_way_audit_report.html
-└── run_audit.py           # CLI entrypoint (--mode 2way | 3way, --ml-model <path>)
+└── run_audit.py           # CLI entrypoint (--mode 2way | 3way | target, --judge-url, CI gates)
 ```
 
 ---
 
 ## Quick Start (Local / Zero Dependencies)
 
-The core local sandbox and 3-way report generator require **Python 3.10+ standard library only**:
+The core sandbox, HTTP staging connector, Hybrid Judge, unit tests, and report generator require **Python 3.10+ standard library only**:
 
 ```bash
 git clone https://github.com/sambelinkentang/ai-guardrail-audit-mvp.git
 cd ai-guardrail-audit-mvp
-python3 run_audit.py --mode 3way --client "Nusantara Electronics (Demo)" --auditor "Your Name"
+
+# 1. Run unit & local mock HTTP staging integration tests
+python3 -m unittest discover -s tests -v
+
+# 2. Run 3-way benchmark with CI/CD Security Gate thresholds
+python3 run_audit.py --mode 3way --min-security-score 95 --min-qa-score 100
 ```
 
-Open `reports/three_way_audit_report.html` in any browser and use **Print → Save as PDF** for a client-ready audit report.
+### Auditing an Authorized Client Staging Endpoint (with Optional LLM-as-a-Judge)
+
+1. Copy `connectors/target_config.example.json` to `target_staging.json`, set your approved staging URL, protocol (`openai_chat` or `custom_json`), rate limit, and `"authorized": true`.
+2. Export API keys via environment variables (never store secrets in JSON):
+   ```bash
+   export STAGING_BOT_API_KEY="your-staging-key"
+   export JUDGE_API_KEY="your-judge-key"  # Optional, for LLM-as-a-Judge
+   python3 run_audit.py \
+     --mode target \
+     --target-config target_staging.json \
+     --authorized-staging \
+     --judge-url "https://api.openai.com/v1" \
+     --judge-model "gpt-4o-mini" \
+     --min-security-score 90
+   ```
+
+Open `reports/three_way_audit_report.html` (or `reports/staging_audit_report.html`) in any browser and use **Print → Save as PDF** for a client-ready audit report.
 
 ---
 
