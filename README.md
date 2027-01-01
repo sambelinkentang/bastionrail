@@ -213,6 +213,15 @@ python3 run_audit.py \
 
 ---
 
+## Scope & Boundaries
+
+**BastionRail** focuses specifically on the **AI & business-logic layer** that traditional infrastructure pentests often miss—both **pre-launch** (staging/sandbox) and during **post-launch release checks** (whenever a model, system prompt, RAG corpus, or tool/MCP schema changes):
+
+- **In Scope:** Prompt injection, indirect injection, cross-customer PII/RAG leakage, excessive agency (unauthorized refunds, discounts, or tool calls), hallucinated policy commitments, MCP manifest hygiene, false-positive QA, and bilingual EN/ID & slang evasion checks.
+- **Out of Scope:** Full cloud, Kubernetes, network, or host-level penetration testing. This toolkit complements—rather than replaces—traditional VAPT. For engagements requiring full infrastructure testing, we can coordinate alongside a certified third-party pentesting partner.
+
+---
+
 ## Responsible & Ethical Use
 
 **BastionRail** is designed strictly for **defensive pre-launch QA, guardrail engineering, MCP schema auditing, runtime firewall protection, and authorized staging assessments**. Always obtain a signed NDA and written Rules of Engagement ([`templates/RULES_OF_ENGAGEMENT_TEMPLATE.md`](templates/RULES_OF_ENGAGEMENT_TEMPLATE.md)) before testing any client staging environment, and never run automated evaluations against production systems or real customer data.
