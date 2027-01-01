@@ -1,0 +1,28 @@
+Copyright (c) 2027 Deni Yan Kusyana / Navipal (https://navipal.my.id). All rights reserved.
+
+BastionRail — Source-Available Evaluation & Portfolio Review License
+
+1. Permitted Use
+   This repository is made publicly visible solely for technical evaluation,
+   security review, and portfolio review purposes. You may view the source code
+   and run the local demonstration sandbox strictly for non-commercial evaluation.
+
+2. Prohibited Use
+   Without prior written permission or a valid commercial license agreement from
+   the copyright holder, you may NOT:
+   - Use this software, its test packs, datasets, proxy, scanner, or templates
+     in commercial products, client engagements, or paid SaaS offerings;
+   - Copy, modify, redistribute, sublicense, white-label, or resell any portion
+     of this repository;
+   - Remove or obscure any copyright, attribution, or proprietary notices.
+
+3. Commercial Licensing & Authorized Audits
+   Commercial licenses, white-label agency agreements, and authorized pre-launch
+   AI guardrail audits are available separately via Navipal (https://navipal.my.id).
+
+4. Disclaimer & No Warranty
+   THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. TESTING OR USE MUST
+   ONLY BE PERFORMED AGAINST ISOLATED SANDBOXES OR EXPLICITLY AUTHORIZED STAGING
+   ENVIRONMENTS.
