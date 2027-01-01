@@ -210,6 +210,39 @@
       </div>
     </section>
 
+    <!-- Post-audit protection -->
+    <section class="section" id="post-audit" aria-labelledby="post-audit-heading">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="post-audit-heading">After the Audit: Runtime Control &amp; Safe Upgrades</h2>
+          <p>
+            Same zero-dependency core, two new opt-in modules. Demo figures are simulated;
+            the gate is application-layer policy, not a replacement for IAM.
+          </p>
+        </div>
+        <div class="three-col">
+          <article class="pillar">
+            <span class="pillar-num">A</span>
+            <h3>Runtime MCP Action Gate</h3>
+            <p>
+              Default-deny tool policy, hard caps, anti-IDOR checks, human-in-the-loop approvals,
+              Output DLP (incl. Indonesian NIK/phone) and a SHA-256 hash-chained audit ledger.
+              Run <code>python3 -m proxy.server --mcp-policy config/mcp_action_policy.sample.json</code>.
+            </p>
+          </article>
+          <article class="pillar">
+            <span class="pillar-num">B</span>
+            <h3>Safe Model Upgrade Check</h3>
+            <p>
+              Compare current vs. candidate model with <code>--mode migrate</code>: security and QA
+              regression deltas, a SAFE / CONDITIONAL / BLOCK verdict and a monthly cost-delta
+              projection. An audit module, not a router.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
     <!-- 3-Level Scope Explorer (Accessible Tabs) -->
     <section class="section" id="scopes" aria-labelledby="scopes-heading">
       <div class="container">
