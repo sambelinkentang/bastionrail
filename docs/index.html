@@ -214,29 +214,30 @@
     <section class="section" id="post-audit" aria-labelledby="post-audit-heading">
       <div class="container">
         <div class="section-head">
+          <p class="section-kicker">Post-Audit Expansion</p>
           <h2 id="post-audit-heading">After the Audit: Runtime Control &amp; Safe Upgrades</h2>
-          <p>
-            Same zero-dependency core, two new opt-in modules. Demo figures are simulated;
+          <p class="section-desc">
+            Same zero-dependency core, two opt-in modules. Demo figures are simulated;
             the gate is application-layer policy, not a replacement for IAM.
           </p>
         </div>
-        <div class="three-col">
+        <div class="two-col">
           <article class="pillar">
-            <span class="pillar-num">A</span>
+            <span class="pillar-num">01 · RUNTIME GATE</span>
             <h3>Runtime MCP Action Gate</h3>
             <p>
               Default-deny tool policy, hard caps, anti-IDOR checks, human-in-the-loop approvals,
-              Output DLP (incl. Indonesian NIK/phone) and a SHA-256 hash-chained audit ledger.
+              Output DLP (incl. Indonesian NIK/phone), and a SHA-256 hash-chained audit ledger.
               Run <code>python3 -m proxy.server --mcp-policy config/mcp_action_policy.sample.json</code>.
             </p>
           </article>
           <article class="pillar">
-            <span class="pillar-num">B</span>
+            <span class="pillar-num">02 · RELEASE GATE</span>
             <h3>Safe Model Upgrade Check</h3>
             <p>
               Compare current vs. candidate model with <code>--mode migrate</code>: security and QA
-              regression deltas, a SAFE / CONDITIONAL / BLOCK verdict and a monthly cost-delta
-              projection. An audit module, not a router.
+              regression deltas, a SAFE / CONDITIONAL / BLOCK verdict, and a monthly cost-delta
+              projection. An audit module, not a model router.
             </p>
           </article>
         </div>
